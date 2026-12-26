@@ -261,10 +261,21 @@ function type(char: string) {
 stage.onFinish = () => (saved.mode === 'razzo' ? sfx.boom() : sfx.gulp())
 keyboard.onKey = type
 
-// Il browser permette l'audio solo dopo un gesto: il primo clic o tasto fa partire la musica.
+// Di solito il browser tiene muto l'audio fino al primo gesto. Si prova comunque subito;
+// se non è permesso, il pulsante dice "Avvia musica" e il primo clic o tasto la fa partire.
+const audio = wake()
+music.start(audio)
+audio.addEventListener('statechange', renderToggles)
+/** L'audio era ancora bloccato quando è iniziato l'ultimo clic o tasto? */
+let wasBlocked = true
 for (const gesture of ['pointerdown', 'keydown'] as const) {
-  addEventListener(gesture, () => music.start(wake()), { capture: true })
+  addEventListener(gesture, () => {
+    wasBlocked = audio.state !== 'running'
+    wake()
+  }, { capture: true })
 }
+// Safari e gli schermi touch sbloccano l'audio solo a gesto concluso.
+for (const gesture of ['pointerup', 'click'] as const) addEventListener(gesture, wake, { capture: true })
 
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -295,7 +306,11 @@ addEventListener('pointermove', (e) => {
 
 function renderToggles() {
   $('toggle-sound').setAttribute('aria-pressed', String(!saved.muted))
-  $('toggle-music').setAttribute('aria-pressed', String(saved.music))
+  const waiting = saved.music && audio.state !== 'running'
+  $('toggle-music').textContent = waiting ? 'Avvia musica' : 'Musica'
+  $('toggle-music').classList.toggle('waiting', waiting)
+  if (waiting) $('toggle-music').removeAttribute('aria-pressed')
+  else $('toggle-music').setAttribute('aria-pressed', String(saved.music))
   $('toggle-keys').setAttribute('aria-pressed', String(saved.keys))
   document.body.classList.toggle('no-keys', !saved.keys)
   setMuted(saved.muted)
@@ -310,7 +325,10 @@ const onTool = (id: string, action: () => void) =>
     layout()
   })
 onTool('toggle-sound', () => (saved.muted = !saved.muted))
-onTool('toggle-music', () => (saved.music = !saved.music))
+onTool('toggle-music', () => {
+  // Se la musica era solo in attesa, questo clic la avvia: non deve spegnerla.
+  if (!(saved.music && wasBlocked)) saved.music = !saved.music
+})
 onTool('toggle-keys', () => (saved.keys = !saved.keys))
 $('pause').addEventListener('click', pause)
 $('resume').addEventListener('click', resume)

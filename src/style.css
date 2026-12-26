@@ -118,6 +118,8 @@ label:has(:focus-visible) span { outline: 3px solid var(--focus); outline-offset
 #level { font-weight: 700; margin-right: 0.5rem; }
 .tools button { padding: 0.35rem 0.8rem; border: 0; border-radius: 0.5rem; background: rgb(22 32 74 / 0.62); color: #fff; }
 .tools button:hover { background: var(--ink); }
+.tools .waiting { background: var(--scarf); }
+.tools .waiting:hover { background: #e63b3e; }
 .tools button[aria-pressed='false'] { text-decoration: line-through; color: #c3cdea; }
 
 #toast {
