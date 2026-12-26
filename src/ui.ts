@@ -1,4 +1,5 @@
 import type { Flyer } from './game.ts'
+import { Hands } from './hands.ts'
 import { FINGERS, colorFor, fingerFor, rowsFor } from './keyboard.ts'
 import type { Stage } from './scene/stage.ts'
 
@@ -89,6 +90,9 @@ export class Keyboard {
   #keys = new Map<string, HTMLElement>()
   #finger = el('p')
   #next: string | null = null
+  #hands: Hands | null = null
+  /** Centro di ogni tasto, contato dal centro della A. */
+  #spots = new Map<string, { x: number; y: number }>()
 
   /** Accende solo i tasti dell'esercizio. */
   show(chars: Set<string>) {
@@ -98,8 +102,19 @@ export class Keyboard {
     // Sfalsamento reale delle file, in larghezze di tasto.
     const offsets = rows.length === 4 ? [0, 1.5, 1.75, 1.25] : [0.25, 0.5, 0]
     this.#finger.replaceChildren()
-    this.#root.replaceChildren(
-      this.#finger,
+    const homeRow = rows.length - 2
+    const home = { x: offsets[homeRow] + 0.5, y: homeRow + 0.5 }
+    this.#spots = new Map(rows.flatMap((row, i) =>
+      row.map((k, j) => [k, { x: offsets[i] + j + 0.5 - home.x, y: i - homeRow }] as const)))
+    const width = Math.max(...rows.map((row, i) => offsets[i] + row.length))
+    const height = rows.length + 1.9 // barra spaziatrice e dorso delle mani
+    this.#hands = new Hands(home, width, height)
+    const space = el('div', 'key off space')
+    space.style.marginLeft = `calc(var(--u) * ${home.x + 1.6} + 2px)`
+    const keys = el('div', 'keys')
+    keys.style.width = `calc(var(--u) * ${width})`
+    keys.style.height = `calc(var(--u) * ${height})`
+    keys.append(
       ...rows.map((row, i) => {
         const line = el('div', 'row')
         line.style.paddingLeft = `calc(var(--u) * ${offsets[i]})`
@@ -119,7 +134,14 @@ export class Keyboard {
         }
         return line
       }),
+      space,
+      this.#hands.root,
     )
+    this.#root.replaceChildren(this.#finger, keys)
+  }
+
+  update(dt: number) {
+    this.#hands?.update(dt)
   }
 
   next(char: string | null) {
@@ -127,6 +149,7 @@ export class Keyboard {
     if (this.#next) this.#keys.get(this.#next)?.classList.remove('next')
     this.#next = char
     this.#finger.replaceChildren()
+    this.#hands?.point(char ? fingerFor(char) : null, char ? (this.#spots.get(char) ?? null) : null)
     if (!char) return
     this.#keys.get(char)?.classList.add('next')
     const finger = FINGERS[fingerFor(char)]
@@ -148,10 +171,10 @@ export class Keyboard {
 }
 
 let toastTimer = 0
-export function toast(text: string) {
+export function toast(text: string, ms = 2200) {
   const t = $('toast')
   t.textContent = text
   t.classList.add('on')
   clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => t.classList.remove('on'), 2200)
+  toastTimer = window.setTimeout(() => t.classList.remove('on'), ms)
 }

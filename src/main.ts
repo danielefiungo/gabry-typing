@@ -29,7 +29,9 @@ const COPY = {
   },
 } satisfies Record<Mode, unknown>
 
-const DIFFICULTY_NAMES: Record<Difficulty, string> = { facile: 'Facile', medio: 'Medio', difficile: 'Difficile' }
+const DIFFICULTY_NAMES: Record<Difficulty, string> = {
+  facilissimo: 'Facilissimo', facile: 'Facile', medio: 'Medio', difficile: 'Difficile',
+}
 
 // --- Preferenze e record, salvati nel browser ---
 
@@ -75,6 +77,7 @@ function layout() {
   stage.resize()
   const panel = screen === 'menu' ? $('menu') : screen === 'results' ? $('results') : null
   const wide = innerWidth > 900
+  document.body.style.setProperty('--keys', `${keyboard.height}px`)
   stage.setInset(
     panel && wide ? panel.getBoundingClientRect().right : 0,
     screen === 'play' || screen === 'pause' ? keyboard.height : 0,
@@ -97,8 +100,8 @@ function start() {
   keyboard.show(new Set(items.join('')))
   stage.reset('play')
   renderHud()
-  $('toast').classList.remove('on')
   show('play')
+  toast('Indici su F e J, dove senti le tacche.', 4500)
 }
 
 function pause() {
@@ -348,6 +351,7 @@ function frame(now: number) {
   if (playing) {
     labels.update(playing.flyers, playing.target, stage)
     keyboard.next(playing.nextKey)
+    keyboard.update(dt)
   }
   requestAnimationFrame(frame)
 }

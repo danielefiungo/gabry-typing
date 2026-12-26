@@ -99,7 +99,7 @@ test('ogni lettera di ogni esercizio esiste sulla tastiera mostrata e ha un dito
 })
 
 test('ogni difficoltà è più veloce e affollata della precedente, a ogni livello', () => {
-  const order = ['facile', 'medio', 'difficile'] as const
+  const order = ['facilissimo', 'facile', 'medio', 'difficile'] as const
   for (const level of [1, 5, 10, 30]) {
     const seen = order.map((d) => {
       const g = new Game(['mare'], d)
@@ -107,8 +107,10 @@ test('ogni difficoltà è più veloce e affollata della precedente, a ogni livel
       until(g, 1)
       return { flight: g.flyers[0].flight, crowd: g.maxFlyers }
     })
-    assert.ok(seen[0].flight > seen[1].flight && seen[1].flight > seen[2].flight)
-    assert.ok(seen[0].crowd < seen[1].crowd && seen[1].crowd < seen[2].crowd)
+    for (let i = 1; i < seen.length; i++) {
+      assert.ok(seen[i - 1].flight > seen[i].flight, `${order[i]}, livello ${level}: velocità`)
+      assert.ok(seen[i - 1].crowd < seen[i].crowd, `${order[i]}, livello ${level}: affollamento`)
+    }
   }
   for (const d of order) assert.ok(DIFFICULTIES[d].crowd[1] <= LANES.length)
 })

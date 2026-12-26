@@ -1,6 +1,6 @@
 /** Regole del gioco. Niente grafica e niente DOM: qui dentro tutto è testabile. */
 
-export type Difficulty = 'facile' | 'medio' | 'difficile'
+export type Difficulty = 'facilissimo' | 'facile' | 'medio' | 'difficile'
 
 interface Rules {
   /** Secondi di volo di un bersaglio, più quelli concessi per ogni lettera oltre la prima. */
@@ -16,6 +16,7 @@ interface Rules {
 }
 
 export const DIFFICULTIES: Record<Difficulty, Rules> = {
+  facilissimo: { flight: 13, perLetter: 1.1, gap: 4, crowd: [1, 2], hurry: 0.98, floor: 0.8 },
   facile: { flight: 9.5, perLetter: 0.75, gap: 3, crowd: [2, 3], hurry: 0.96, floor: 0.65 },
   medio: { flight: 7, perLetter: 0.5, gap: 2.1, crowd: [3, 4], hurry: 0.94, floor: 0.5 },
   difficile: { flight: 5, perLetter: 0.32, gap: 1.4, crowd: [4, 5], hurry: 0.92, floor: 0.45 },

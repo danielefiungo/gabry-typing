@@ -60,7 +60,7 @@ legend { font-weight: 700; padding: 0; margin-bottom: 0.35rem; }
 
 .modes, .difficulties { display: grid; gap: 0.5rem; margin-bottom: 1.1rem; }
 .modes { grid-template-columns: 1fr 1fr; }
-.difficulties { grid-template-columns: repeat(3, 1fr); }
+.difficulties { grid-template-columns: repeat(4, 1fr); }
 .lessons { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; margin-bottom: 1rem; }
 
 label { position: relative; display: block; cursor: pointer; }
@@ -126,7 +126,7 @@ label:has(:focus-visible) span { outline: 3px solid var(--focus); outline-offset
   position: fixed;
   z-index: 3;
   top: 1rem; /* sopra la zona delle etichette, che parte a 72px */
-  left: 50%;
+  left: min(50%, 58vw - 13rem); /* non tocca il livello, a destra */
   translate: -50% 0;
   width: max-content;
   max-width: calc(100vw - 2rem);
@@ -177,19 +177,29 @@ label:has(:focus-visible) span { outline: 3px solid var(--focus); outline-offset
 
 /* Tastiera: --u è la larghezza di un tasto. */
 #keyboard {
-  --u: clamp(1.5rem, min(5.6vw, 5.4vh), 2.9rem);
+  --u: clamp(1.5rem, min(5.6vw, 5vh), 2.9rem);
   position: fixed;
   z-index: 3;
   bottom: 0;
   left: 50%;
   translate: -50% 0;
-  padding: 0.6rem 1rem 0.8rem;
+  padding: 0.6rem 1rem 0;
+  overflow: hidden;
   border-radius: 1rem 1rem 0 0;
   background: rgb(22 32 74 / 0.72);
   color: #fff;
 }
 #keyboard p { min-height: 1.5em; margin-bottom: 0.35rem; text-align: center; font-weight: 700; }
 #keyboard p b { padding: 0.05em 0.5em; border-radius: 0.3em; color: var(--ink); background: var(--finger); }
+.keys { position: relative; }
+.key.space { width: calc(var(--u) * 5.8 - 4px); }
+.hands { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0.74; }
+.hands path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.hands .edges path { stroke: #7a4a34; }
+.hands .skins path { stroke: #f2bd97; transition: stroke 0.12s; }
+.hands .skins .palm { fill: #f2bd97; stroke: none; }
+.hands .skins .on { stroke: var(--finger); }
+.hands .nail { stroke: #7a4a34; stroke-width: 0.03; }
 .row { display: flex; }
 .key {
   position: relative;
@@ -221,13 +231,14 @@ dt { font-size: 0.95rem; color: var(--ink-soft); }
 #results-hard:empty { display: none; }
 .cap { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 0.4rem; background: var(--finger); font-weight: 700; font-size: 1.2rem; }
 
-@media (max-width: 62rem) {
+@media (max-width: 78rem) {
   /* In alto non c'è posto: l'avviso va appena sopra la tastiera. */
-  #toast { top: auto; bottom: 14rem; }
+  #toast { top: auto; left: 50%; bottom: calc(var(--keys, 0px) + 1rem); }
 }
 @media (max-width: 40rem) {
   .slab > * { padding: 1.5rem 1.4rem 1.7rem; }
   .lessons { gap: 0 1rem; }
+  .difficulties { grid-template-columns: 1fr 1fr; }
   #toggle-keys, #level span { display: none; }
   #hud { inset-inline: 0.8rem; }
   #score { font-size: 2.2rem; }
