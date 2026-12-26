@@ -1,0 +1,193 @@
+import * as THREE from 'three'
+import { DRILL_LENGTH } from '../drill.ts'
+import type { Flyer } from '../game.ts'
+import { colorFor } from '../keyboard.ts'
+import type { Act, Shot, View } from './act.ts'
+import { FRIENDS, buildFriend } from './friends.ts'
+import { Penguin } from './penguin.ts'
+import { ease, hash, mesh } from './util.ts'
+import { World, seaHeight } from './world.ts'
+
+/** Un sentiero di grandi tasti sul mare: a ogni lettera giusta il pinguino salta su quello dopo. */
+
+/** Il pinguino resta fermo a sinistra ed è il sentiero a scorrere, da leggere come una riga di testo. */
+const HOME_X = -3.5
+const STEP_X = 2.25
+const STEP_Z = -0.35
+
+interface Tile { root: THREE.Group; place: number; at: THREE.Vector3; time: number }
+
+/** Dove si siedono gli amici: a gradinata dietro al pinguino. L'ultimo arrivato sta davanti. */
+const SEATS: [x: number, z: number][] = [
+  [2.1, -3], [-2.3, -3], [4.3, -3], [0.9, -4.6], [3.2, -4.6],
+  [5.4, -4.6], [-1.4, -6.2], [2, -6.2], [4.3, -6.2], [0.5, -7.8],
+  [3.2, -7.8], [5.6, -7.8], [-0.9, -9.4], [1.9, -9.4], [4.5, -9.4],
+]
+const seatHeight = (z: number) => Math.max(0, -z - 3) * 0.5
+const FRONT: [number, number] = [2, 2.3]
+const PAD = new THREE.CylinderGeometry(0.85, 0.75, 0.3, 8).translate(0, -0.15, 0)
+
+const CAP = new THREE.CylinderGeometry(1.02, 1.2, 0.34, 4).rotateY(Math.PI / 4).translate(0, -0.17, 0)
+const BASE = new THREE.CylinderGeometry(1.24, 1.42, 0.7, 4).rotateY(Math.PI / 4).translate(0, -0.69, 0)
+
+export class PathAct implements Act {
+  readonly scene = new THREE.Scene()
+  readonly shots: Record<Shot, View> = {
+    menu: { from: [HOME_X + 1.9, 2.7, 9.6], to: [HOME_X + 1.1, 1.5, -1] },
+    play: { from: [0.4, 4.4, 12.6], to: [0.4, 1.5, -2] },
+    end: { from: [-1.6, 3, 10.5], to: [-2.6, 1.5, -1] },
+  }
+  onFinish = () => {}
+
+  #world = new World(this.scene)
+  #penguin = new Penguin()
+  #tiles: Tile[] = []
+  #ice = new THREE.MeshStandardMaterial({
+    color: '#dff0ff', roughness: 0.4, flatShading: true, emissive: '#2c8fd0', emissiveIntensity: 0.15,
+  })
+  /** Tasto su cui sta il pinguino, e punto del sentiero raggiunto dallo scorrimento. */
+  #place = 0
+  #scroll = 0
+  #party = false
+  #nextLeap = 0
+  #friends: { root: THREE.Group; body: THREE.Group; id: number; hop: number; seat: number }[] = []
+
+  constructor() {
+    const stand = new THREE.Group()
+    stand.position.x = HOME_X
+    stand.add(this.#penguin.root)
+    this.scene.add(stand)
+  }
+
+  reset(shot: Shot) {
+    for (const t of this.#tiles) this.scene.remove(t.root)
+    this.#tiles = []
+    this.#place = this.#scroll = 0
+    for (const f of this.#friends) f.root.visible = shot === 'menu'
+    this.#party = false
+    this.#penguin.reset(shot === 'play' ? 'play' : 'menu')
+    this.#add(0, '#f4f9ff')
+    if (shot !== 'play') [...'fjdk'].forEach((k, i) => this.#add(i + 1, colorFor(k)))
+    for (const t of this.#tiles) t.time = 1
+  }
+
+  friends(ids: number[], newest: number | null) {
+    for (const f of this.#friends) this.scene.remove(f.root)
+    this.#friends = ids.map((id) => {
+      const root = new THREE.Group()
+      const isNew = id === newest
+      const [x, z] = isNew ? FRONT : SEATS[id]
+      root.position.set(HOME_X + x, 0, z)
+      const seat = seatHeight(z)
+      mesh(PAD, this.#ice, root).scale.y = 1 + seat * 4
+      const body = buildFriend(FRIENDS[id])
+      body.scale.setScalar(isNew ? 1.15 : 1.25)
+      body.rotation.y = -x * 0.04
+      root.add(body)
+      this.scene.add(root)
+      return { root, body, id, hop: isNew ? 1 : 0, seat }
+    })
+  }
+
+  pointer(x: number, y: number) {
+    this.#penguin.lookAtPointer(x, y)
+  }
+
+  positionOf(id: number) {
+    return this.#tiles.find((t) => t.place === id)?.at ?? null
+  }
+
+  spawn(flyer: Flyer) {
+    this.#add(flyer.id, colorFor(flyer.text))
+  }
+
+  hit() {}
+
+  catch(flyer: Flyer) {
+    this.#place = flyer.id
+    this.#penguin.leap()
+    this.#world.particles.burst(new THREE.Vector3(HOME_X, 0.2, 0.6), colorFor(flyer.text), 12, 4, 0.12)
+  }
+
+  land() {}
+  regrow() {}
+
+  finale() {
+    this.#party = true
+    this.#nextLeap = 0.55
+  }
+
+  update(dt: number, time: number) {
+    this.#world.update(dt, time)
+    this.#scroll = ease(this.#scroll, this.#place, 9, dt)
+
+    this.#tiles = this.#tiles.filter((t) => {
+      t.time += dt
+      const ahead = t.place - this.#scroll
+      const x = HOME_X + ahead * STEP_X
+      const z = ahead * STEP_Z
+      // Emerge quando compare e affonda quando è stato lasciato indietro.
+      const rise = Math.min(t.time / 0.5, 1)
+      const sink = Math.max(0, -ahead - 0.7)
+      t.root.position.set(x, seaHeight(x, z, time) * 0.35 - (1 - rise) ** 3 * 1.8 - sink * 1.5, z)
+      t.root.rotation.z = Math.sin(time * 0.9 + t.place) * 0.02
+      t.at.copy(t.root.position)
+      t.at.y -= 0.55 // l'etichetta sta appena sopra il tasto
+      if (ahead > -2.5) return true
+      this.scene.remove(t.root)
+      return false
+    })
+    const under = this.#tiles.find((t) => t.place === this.#place)
+    this.#penguin.root.parent!.position.y = ease(this.#penguin.root.parent!.position.y, under?.root.position.y ?? 0, 14, dt)
+
+    if (this.#party && (this.#nextLeap -= dt) <= 0) {
+      this.#nextLeap = 0.7
+      this.#penguin.leap()
+      for (const k of 'asdfjklò') {
+        const at = new THREE.Vector3(HOME_X + (Math.random() - 0.5) * 4, 2.5 + Math.random() * 1.5, 0)
+        this.#world.particles.burst(at, colorFor(k), 5, 4, 0.13)
+      }
+    }
+    for (const f of this.#friends) {
+      const { x, z } = f.root.position
+      f.root.position.y = f.seat + seaHeight(x, z, time) * 0.4
+      // Ognuno saltella quando gli va; l'ultimo arrivato non sta fermo un attimo.
+      const beat = (time * (f.hop ? 1.7 : 0.45) + f.id * 0.37) % 1
+      const jump = Math.max(0, Math.sin(beat * Math.PI * (f.hop ? 1 : 3))) * (beat < (f.hop ? 1 : 0.33) ? 1 : 0)
+      f.body.position.y = jump * (f.hop ? 0.55 : 0.28)
+      f.body.scale.y = f.body.scale.x * (1 + jump * 0.06 + Math.sin(time * 2.5 + f.id) * 0.012)
+    }
+    // Guarda sempre avanti, verso il prossimo tasto.
+    this.#penguin.watch(FORWARD)
+    this.#penguin.update(dt, time)
+  }
+
+  #add(place: number, color: string) {
+    const root = new THREE.Group()
+    root.rotation.y = (hash(place) - 0.5) * 0.12
+    mesh(CAP, new THREE.MeshStandardMaterial({ color, roughness: 0.5, flatShading: true }), root)
+    mesh(BASE, this.#ice, root)
+    if (place === DRILL_LENGTH) root.add(flag())
+    // Fuori vista finché il primo aggiornamento non lo mette al suo posto.
+    root.position.set(HOME_X + (place - this.#scroll) * STEP_X, -5, 0)
+    this.scene.add(root)
+    this.#tiles.push({ root, place, at: root.position.clone(), time: 0 })
+  }
+}
+
+const FORWARD = new THREE.Vector3(8, 0, 0)
+
+/** La bandierina dell'arrivo, sull'ultimo tasto. */
+function flag() {
+  const root = new THREE.Group()
+  root.position.set(0.55, 0, -0.6)
+  mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 10), new THREE.MeshStandardMaterial({ color: '#fffaf0' }), root, [0, 1.6, 0])
+  const cloth = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1.1, -0.38), new THREE.Vector2(0, -0.76)])
+  mesh(
+    new THREE.ShapeGeometry(cloth),
+    new THREE.MeshStandardMaterial({ color: '#e63b3e', side: THREE.DoubleSide }),
+    root,
+    [0.04, 3.15, 0],
+  )
+  return root
+}

@@ -2,10 +2,14 @@ import * as THREE from 'three'
 import type { Flyer } from '../game.ts'
 import type { Act, Shot } from './act.ts'
 import { IceAct } from './ice-act.ts'
+import { PathAct } from './path-act.ts'
+import { RaceAct } from './race-act.ts'
 import { SpaceAct } from './space-act.ts'
 import { ease } from './util.ts'
 
-export type Mode = 'pinguino' | 'razzo'
+export type Mode = 'pinguino' | 'razzo' | 'tastiera' | 'velocita'
+
+const ACTS: Record<Mode, new () => Act> = { pinguino: IceAct, razzo: SpaceAct, tastiera: PathAct, velocita: RaceAct }
 
 export interface ScreenSpot {
   x: number
@@ -14,7 +18,7 @@ export interface ScreenSpot {
   near: number
 }
 
-/** Renderer e telecamera, condivisi dai due giochi. */
+/** Renderer e telecamera, condivisi da tutte le modalità. */
 export class Stage {
   onFinish: () => void = () => {}
   act!: Act
@@ -46,7 +50,7 @@ export class Stage {
   setMode(mode: Mode) {
     let act = this.#acts.get(mode)
     if (!act) {
-      act = mode === 'razzo' ? new SpaceAct() : new IceAct()
+      act = new ACTS[mode]()
       act.onFinish = () => this.onFinish()
       this.#acts.set(mode, act)
     }

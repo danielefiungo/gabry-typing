@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DIFFICULTIES, Game, LANES, MAX_LIVES, accuracy, hardestKeys, keysPerMinute } from '../src/game.ts'
-import { LESSONS } from '../src/lessons.ts'
+import { DIFFICULTIES, Game, SWEEP_POINTS, LANES, MAX_LIVES, accuracy, hardestKeys, keysPerMinute } from '../src/game.ts'
+import { AHEAD, DRILL_LENGTH, Drill, starsFor } from '../src/drill.ts'
+import { LESSONS, SPEED_WORDS, STEPS } from '../src/lessons.ts'
+import { learn, rank, weakKeys, type Score } from '../src/save.ts'
+import { SpeedTest } from '../src/speed.ts'
 import { SHEETS, frequency } from '../src/music.ts'
 import { fingerFor, rowsFor } from '../src/keyboard.ts'
 
@@ -61,6 +64,7 @@ test('finito il ghiaccio la partita termina, e un tasto dopo non cambia nulla', 
 test('ogni otto pesci si sale di livello e ricresce un pezzo di ghiaccio', () => {
   const g = new Game(['a', 's', 'd', 'f'], 'medio')
   g.lives = 3
+  g.nextBonus = 99
   const levels = []
   while (g.caught < 8) {
     g.update(0.05)
@@ -125,4 +129,179 @@ test('ogni battuta dei brani ha otto crome, tutte note valide', () => {
       for (const n of notes) assert.match(n, /^(-|[A-G][2-6])$/)
     })
   }
+})
+
+test('il percorso parte da F e J e aggiunge due tasti per volta, stesso dito delle due mani', () => {
+  assert.deepEqual(STEPS.slice(0, 3).map((s) => s.fresh.join('')), ['fj', 'dk', 'sl'])
+  STEPS.forEach((s, i) => {
+    const [left, right] = s.fresh
+    assert.equal(fingerFor(left).replace('-sx', ''), fingerFor(right).replace('-dx', ''), s.id)
+    assert.equal(new Set(s.keys).size, (i + 1) * 2)
+    if (i) assert.deepEqual(s.keys.slice(0, i * 2), STEPS[i - 1].keys)
+  })
+  for (const c of 'abcdefghijklmnopqrstuvwxyz') assert.ok(STEPS.at(-1)!.keys.includes(c), `manca ${c}`)
+})
+
+test('una tappa apre con i tasti nuovi, li ripete spesso e mai tre volte di fila', () => {
+  for (const s of STEPS) {
+    let fresh = 0
+    for (let round = 0; round < 200; round++) {
+      const { keys } = new Drill(s.keys, s.fresh)
+      assert.equal(keys.length, DRILL_LENGTH)
+      assert.deepEqual(keys.slice(0, 2), s.fresh)
+      keys.forEach((k, i) => assert.ok(k !== keys[i + 1] || k !== keys[i + 2], keys.join('')))
+      fresh += keys.filter((k) => s.fresh.includes(k)).length
+    }
+    assert.ok(fresh / (200 * DRILL_LENGTH) > 0.45, s.id)
+  }
+})
+
+test('una tappa aspetta: non scade, non toglie vite e avanza solo con il tasto giusto', () => {
+  const d = new Drill(STEPS[1].keys, STEPS[1].fresh)
+  assert.equal(d.update(0.016).filter((e) => e.type === 'spawn').length, AHEAD)
+  for (let i = 0; i < 6000; i++) assert.deepEqual(d.update(0.05), [])
+  assert.equal(d.stats.seconds, 0)
+
+  assert.deepEqual(d.type('p').map((e) => e.type), ['miss'])
+  assert.equal(d.nextKey, 'd')
+  const seen: string[] = []
+  while (d.nextKey) {
+    seen.push(...d.type(d.nextKey.toUpperCase()).map((e) => e.type))
+    d.update(0.5)
+  }
+  assert.equal(seen.at(-1), 'goal')
+  assert.equal(d.caught, DRILL_LENGTH)
+  assert.equal(accuracy(d.stats), 95)
+  assert.deepEqual(hardestKeys(d.stats), ['d'])
+})
+
+/** Una partita in cui il primo bersaglio in arrivo porta il regalo voluto. */
+function gifted(bonus: 'vita' | 'lento' | 'doppio' | 'onda', items = ['a', 's', 'd', 'f']) {
+  const g = new Game(items, 'medio')
+  g.nextBonus = 99
+  g.level = 5
+  until(g, 3)
+  g.flyers[0].bonus = bonus
+  return g
+}
+const names = (events: { type: string }[]) => events.map((e) => e.type)
+
+test('i bonus: vita, tempo lento, punti doppi e via tutti', () => {
+  const life = gifted('vita')
+  life.lives = 3
+  assert.ok(names(life.type(life.nextKey!)).includes('bonus'))
+  assert.equal(life.lives, 4)
+
+  const slow = gifted('lento')
+  slow.type(slow.nextKey!)
+  const [f] = slow.flyers
+  const before = f.t
+  slow.update(0.1)
+  assert.ok(f.t - before < (0.1 / f.flight) * 0.5)
+
+  const double = gifted('doppio')
+  double.type(double.nextKey!)
+  const score = double.score
+  double.type(double.nextKey!)
+  assert.equal(double.score - score, 20)
+  for (let i = 0; i < 101; i++) double.update(0.1)
+  assert.equal(double.double, 0)
+
+  const sweep = gifted('onda')
+  const events = names(sweep.type(sweep.nextKey!))
+  assert.equal(events.filter((t) => t === 'catch').length, 3)
+  assert.equal(sweep.flyers.length, 0)
+  assert.equal(sweep.score, 30 + SWEEP_POINTS)
+})
+
+test('i regali arrivano ogni tanto, e la vita solo a chi ne ha persa una', () => {
+  for (const lives of [MAX_LIVES, 2]) {
+    const g = new Game(['a', 's', 'd', 'f', 'g'], 'medio')
+    let spawns = 0
+    const gifts: string[] = []
+    while (spawns < 600) {
+      g.lives = lives
+      for (const e of g.update(0.05)) if (e.type === 'spawn') { spawns++; if (e.flyer.bonus) gifts.push(e.flyer.bonus) }
+      if (g.nextKey) g.type(g.nextKey)
+    }
+    assert.ok(gifts.length > 35 && gifts.length < 80, `${gifts.length} regali`)
+    assert.equal(gifts.includes('vita'), lives < MAX_LIVES)
+  }
+})
+
+test('la sfida di un minuto finisce a tempo scaduto e non toglie vite', () => {
+  const g = new Game(['a', 's', 'd', 'f'], 'difficile', { seconds: 60 })
+  const seen: string[] = []
+  let time = 0
+  while (!g.over) { seen.push(...names(g.update(0.05))); time += 0.05 }
+  assert.ok(Math.abs(time - 60) < 0.2)
+  assert.ok(seen.filter((t) => t === 'land').length > MAX_LIVES)
+  assert.equal(seen.at(-1), 'goal')
+  assert.equal(g.lives, MAX_LIVES)
+})
+
+test('i tasti sbagliati spesso tornano di più, finché non si imparano', () => {
+  const weak: Record<string, number> = {}
+  learn(weak, 'p', false)
+  assert.deepEqual(weakKeys(weak), [])
+  learn(weak, 'p', false)
+  assert.deepEqual(weakKeys(weak), ['p'])
+
+  const items = LESSONS.find((l) => l.id === 'tutte')!.items
+  const count = (keys: string[]) => {
+    const g = new Game(items, 'medio', { weak: keys })
+    let seen = 0
+    for (let n = 0; n < 1500;) {
+      for (const e of g.update(0.05)) if (e.type === 'spawn') { n++; if (e.flyer.text === 'p') seen++ }
+      if (g.nextKey) g.type(g.nextKey)
+    }
+    return seen
+  }
+  assert.ok(count(['p']) > count([]) * 3)
+
+  for (let i = 0; i < 6; i++) learn(weak, 'p', true)
+  assert.deepEqual(weak, {})
+})
+
+test('stelline e classifica', () => {
+  assert.deepEqual([100, 95, 91, 80, 79].map(starsFor), [3, 3, 2, 1, 0])
+  const top: Score[] = []
+  assert.equal(rank(top, 0, 'oggi'), -1)
+  assert.deepEqual([30, 50, 40, 50, 10].map((v) => rank(top, v, 'oggi')), [0, 0, 1, 1, 4])
+  assert.equal(rank(top, 5, 'oggi'), -1)
+  assert.equal(rank(top, 60, 'oggi'), 0)
+  assert.deepEqual(top.map((s) => s.value), [60, 50, 50, 40, 30])
+})
+
+test('test di velocità: il tempo parte al primo tasto, conta le parole giuste e gli errori', () => {
+  const s = new SpeedTest(['mare', 'sole'], 1)
+  assert.deepEqual(s.update(5), [])
+  assert.equal(s.left, 60)
+  assert.deepEqual(s.type(' '), [])
+
+  for (const c of s.words[0].toUpperCase()) s.type(c)
+  assert.deepEqual(names(s.type(' ')), ['stroke'])
+  assert.equal(s.rightWords, 1)
+
+  s.type('x')
+  s.type(' ')
+  assert.deepEqual([s.rightWords, s.stats.misses, s.at], [1, 2, 2])
+  s.release() // torna alla parola sbagliata
+  s.release()
+  assert.deepEqual([s.at, s.typed[1]], [1, ''])
+  for (const c of s.words[1] + ' ') s.type(c)
+  assert.equal(s.rightWords, 2)
+  s.release() // una parola giusta non si riapre
+  assert.equal(s.at, 2)
+
+  s.update(30)
+  assert.equal(s.wordsPerMinute, 4) // 10 battute in mezzo minuto
+  assert.deepEqual(names(s.update(30)), ['goal'])
+  assert.deepEqual(s.type('a'), [])
+  assert.equal(s.wordsPerMinute, 2)
+})
+
+test('le parole del test si scrivono tutte, senza maiuscole né doppioni', () => {
+  assert.equal(new Set(SPEED_WORDS).size, SPEED_WORDS.length, SPEED_WORDS.filter((w, i) => SPEED_WORDS.indexOf(w) !== i).join(' '))
+  for (const c of new Set(SPEED_WORDS.join(''))) assert.notEqual(fingerFor(c), 'pollice', c)
 })

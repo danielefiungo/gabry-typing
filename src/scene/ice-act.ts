@@ -5,6 +5,7 @@ import type { Act, Shot, View } from './act.ts'
 import { FishModel } from './fish.ts'
 import { Floe } from './floe.ts'
 import { Penguin } from './penguin.ts'
+import { giftBubble } from './gift.ts'
 import { lerp } from './util.ts'
 import { World, seaHeight } from './world.ts'
 
@@ -57,6 +58,7 @@ export class IceAct implements Act {
       flyer.lane > 0 ? -0.75 : 0.75,
     )
     const pos = this.#path(flyer, flyer.t, new THREE.Vector3())
+    if (flyer.bonus) model.root.add(giftBubble(flyer.bonus, 1.75))
     this.scene.add(model.root)
     this.#swimmers.set(flyer.id, { model, flyer, pos })
     this.#world.splash(pos, 6)

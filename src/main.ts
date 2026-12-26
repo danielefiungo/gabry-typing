@@ -3,71 +3,55 @@ import '@fontsource/atkinson-hyperlegible/latin-400.css'
 import '@fontsource/atkinson-hyperlegible/latin-700.css'
 import './style.css'
 import { setAsleep, setMuted, sfx, wake } from './audio.ts'
-import { Game, accuracy, hardestKeys, keysPerMinute, type Difficulty, type GameEvent } from './game.ts'
+import {
+  BONUS_TEXT, COPY, DIFFICULTY_NAMES, MODE_INFO, clock, describe, nameOf, stars, today,
+} from './copy.ts'
+import { DRILL_ACCURACY, DRILL_LENGTH, Drill, starsFor } from './drill.ts'
+import {
+  Game, accuracy, hardestKeys, keysPerMinute, type Difficulty, type GameEvent, type Stats,
+} from './game.ts'
 import { colorFor } from './keyboard.ts'
-import { LESSONS } from './lessons.ts'
+import { LESSONS, SPEED_WORDS, STEPS } from './lessons.ts'
 import { Music } from './music.ts'
+import { learn, load, rank, save, saved, weakKeys, type Saved, type Score } from './save.ts'
+import { FRIENDS } from './scene/friends.ts'
 import { Stage, type Mode } from './scene/stage.ts'
+import { SpeedTest } from './speed.ts'
+import { TypingText } from './typing-text.ts'
 import { $, Keyboard, Labels, el, toast } from './ui.ts'
 
-type Screen = 'menu' | 'play' | 'pause' | 'ending' | 'results'
+type Screen = 'menu' | 'play' | 'pause' | 'ending' | 'results' | 'diploma'
 
-const COPY = {
-  pinguino: {
-    lost: (n: number) => (n === 1 ? 'Resta un solo pezzo di ghiaccio!' : `Si è staccato un pezzo di ghiaccio: ne restano ${n}.`),
-    level: 'Un pezzo di ghiaccio è tornato a galla.',
-    overTitle: 'Splash!',
-    overText: 'Il ghiaccio è finito e il pinguino si è tuffato. L’acqua è fantastica.',
-    caught: 'pesci presi',
-  },
-  razzo: {
-    lost: (n: number) => (n === 1 ? 'Resta un solo scudo!' : `Uno scudo è saltato: ne restano ${n}.`),
-    level: 'Uno scudo si è riacceso.',
-    overTitle: 'Si rientra!',
-    overText: 'Gli scudi sono finiti e il razzo torna alla base. L’astronauta sta benone.',
-    caught: 'meteoriti colpiti',
-  },
-} satisfies Record<Mode, unknown>
-
-const DIFFICULTY_NAMES: Record<Difficulty, string> = {
-  facilissimo: 'Facilissimo', facile: 'Facile', medio: 'Medio', difficile: 'Difficile',
-}
-
-// --- Preferenze e record, salvati nel browser ---
-
-interface Saved { mode: Mode; lesson: string; difficulty: Difficulty; muted: boolean; music: boolean; keys: boolean; best: Record<string, number> }
-const STORE = 'gabrytyping'
-const saved: Saved = { mode: 'pinguino', lesson: 'casa', difficulty: 'facile', muted: false, music: true, keys: true, best: {} }
-try {
-  // Prima la difficoltà si chiamava "pace": i record già fatti restano validi.
-  const text = (localStorage.getItem(STORE) ?? '{}')
-    .replaceAll('"pace":', '"difficulty":')
-    .replace(/\bcalmo\b/g, 'facile')
-    .replace(/\bnormale\b/g, 'medio')
-    .replace(/\bveloce\b/g, 'difficile')
-  Object.assign(saved, JSON.parse(text))
-} catch { /* dati illeggibili: si riparte dai valori iniziali */ }
-function save() {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(saved))
-  } catch { /* navigazione privata: si gioca lo stesso */ }
-}
-
+load()
 const stage = new Stage($<HTMLCanvasElement>('scene'), saved.mode)
 const labels = new Labels()
 const keyboard = new Keyboard()
-const music = new Music(saved.mode)
+const text = new TypingText()
+/** "Tastiera" usa il brano del pinguino, sempre al ritmo più tranquillo; "Velocità" quello del razzo. */
+const songFor = (mode: Mode) => (mode === 'razzo' || mode === 'velocita' ? 'razzo' : 'pinguino')
+const music = new Music(songFor(saved.mode))
 const form = $<HTMLFormElement>('setup')
 let screen: Screen = 'menu'
-let game: Game | null = null
+let game: Game | Drill | SpeedTest | null = null
 
 const lesson = () => LESSONS.find((l) => l.id === saved.lesson) ?? LESSONS[0]
+const step = () => STEPS.find((s) => s.id === saved.step) ?? STEPS[0]
+const copy = () => COPY[saved.mode === 'razzo' ? 'razzo' : 'pinguino']
+/** Ogni combinazione di gioco, esercizio e difficoltà ha i propri record. */
+const recordKey = (lessonId = saved.lesson) =>
+  saved.mode === 'velocita'
+    ? `velocita/${saved.minutes}`
+    : `${saved.mode}/${lessonId}/${saved.difficulty}${saved.length === 'minuto' ? '/minuto' : ''}`
+const starCount = () => STEPS.reduce((sum, s) => sum + (saved.stars[s.id] ?? 0), 0)
+const passedSteps = () => STEPS.flatMap((s, i) => (saved.stars[s.id] ? [i] : []))
+const pathDone = () => passedSteps().length === STEPS.length
 
 // --- Schermate ---
 
 function show(next: Screen) {
   screen = next
   document.body.dataset.screen = next
+  document.body.dataset.mode = saved.mode
   music.quiet = next === 'pause'
   if (next === 'menu') music.level = 1
   layout()
@@ -84,28 +68,52 @@ function layout() {
   )
 }
 
+/** Scena di riposo, dietro al menu e ai risultati. */
+function rest(newest: number | null = null) {
+  stage.act.friends?.(passedSteps(), newest)
+  stage.reset('menu')
+}
+
 function openMenu() {
   game = null
   labels.clear()
-  stage.reset('menu')
+  rest()
   renderMenu()
   show('menu')
 }
 
 function start() {
   ;(document.activeElement as HTMLElement | null)?.blur()
-  const { items } = lesson()
-  game = new Game(items, saved.difficulty)
   labels.clear()
-  keyboard.show(new Set(items.join('')))
+  document.body.dataset.mode = saved.mode // la tastiera cambia misura
+  const weak = weakKeys(saved.weak)
+  let hint = 'Indici su F e J, dove senti le tacche.'
+
+  if (saved.mode === 'velocita') {
+    game = new SpeedTest(SPEED_WORDS, saved.minutes)
+    hint = 'Il tempo parte al primo tasto. Dopo ogni parola premi la barra spaziatrice.'
+  } else if (saved.mode === 'tastiera') {
+    const { keys, fresh } = step()
+    game = new Drill(keys, fresh, weak)
+    keyboard.show(new Set(keys))
+    if (step() !== STEPS[0]) hint = `Tasti nuovi: ${describe(step())}.`
+  } else {
+    const { items } = lesson()
+    game = new Game(items, saved.difficulty, { weak, seconds: saved.length === 'minuto' ? 60 : undefined })
+    keyboard.show(new Set(items.join('')))
+  }
+  labels.inRow = game instanceof Drill
   stage.reset('play')
   renderHud()
   show('play')
-  toast('Indici su F e J, dove senti le tacche.', 4500)
+  if (game instanceof SpeedTest) text.show(game)
+  toast(hint, 4500)
 }
 
 function pause() {
   if (screen !== 'play') return
+  $('quit').textContent =
+    game instanceof Drill ? 'Interrompi la tappa' : game instanceof SpeedTest ? 'Interrompi il test' : 'Termina la partita'
   show('pause')
   $('resume').focus()
 }
@@ -115,32 +123,59 @@ function resume() {
   show('play')
 }
 
+// --- Risultati ---
+
+/** Quello che cambia da un gioco all'altro nella schermata dei risultati. */
+interface Outcome {
+  title: string
+  text: string
+  rows: [name: string, value: string | number][]
+  /** Pulsante principale: cosa dice e cosa fa. */
+  again: [label: string, action: () => void]
+  stars?: number
+  repeat?: () => void
+  /** Amico appena sbloccato. */
+  friend?: number
+  /** Classifica da mostrare, con il posto appena conquistato (-1 se nessuno). */
+  board?: { list: Score[]; place: number; unit: string }
+}
+
 function finish(lost: boolean) {
   if (!game) return
-  const g = game
-  const copy = COPY[saved.mode]
-  const key = `${saved.mode}/${saved.lesson}/${saved.difficulty}`
-  const record = g.score > (saved.best[key] ?? 0)
-  if (record) {
-    saved.best[key] = g.score
-    save()
+  const { stats } = game
+  const out =
+    game instanceof Drill ? drillOutcome(game) : game instanceof SpeedTest ? speedOutcome(game) : gameOutcome(game, lost)
+  save()
+
+  $('results-title').textContent = out.title
+  $('results-text').textContent = out.text
+  $('results-stars').hidden = !out.stars
+  if (out.stars) {
+    $('results-stars').textContent = stars(out.stars)
+    $('results-stars').setAttribute('aria-label', `${out.stars} stelline su 3`)
   }
-  $('results-title').textContent = lost ? copy.overTitle : 'Partita finita'
-  $('results-text').textContent =
-    (lost ? copy.overText : 'Hai chiuso la partita quando volevi tu.') + (record ? ' Ed è un nuovo record!' : '')
-  $('results-stats').replaceChildren(
-    ...[
-      ['punti', g.score],
-      [copy.caught, g.caught],
-      ['tasti al minuto', keysPerMinute(g.stats)],
-      ['precisione', `${accuracy(g.stats)}%`],
-    ].map(([name, value]) => {
-      const row = el('div')
-      row.append(el('dt', '', String(name)), el('dd', '', String(value)))
-      return row
-    }),
-  )
-  const hard = hardestKeys(g.stats)
+  $('results-stats').replaceChildren(...out.rows.map(([name, value]) => {
+    const row = el('div')
+    row.append(el('dt', '', name), el('dd', '', String(value)))
+    return row
+  }))
+  renderHard(stats)
+  $('results-top').replaceChildren(...(out.board ? board(out.board.list, out.board.unit, out.board.place) : []))
+  $('again').textContent = out.again[0]
+  $('again').onclick = out.again[1]
+  $('repeat').hidden = !out.repeat
+  $('repeat').onclick = out.repeat ?? null
+  $('earned-diploma').hidden = !(out.stars && pathDone())
+
+  labels.clear()
+  game = null
+  if (!lost) rest(out.friend ?? null)
+  show('results')
+  $('again').focus()
+}
+
+function renderHard(stats: Stats) {
+  const hard = hardestKeys(stats)
   $('results-hard').replaceChildren(
     ...(hard.length ? [el('span', '', 'Tasti da ripassare:')] : []),
     ...hard.map((k) => {
@@ -149,16 +184,173 @@ function finish(lost: boolean) {
       return cap
     }),
   )
-  labels.clear()
-  game = null
-  if (!lost) stage.reset('menu')
-  show('results')
-  $('again').focus()
 }
+
+function board(list: Score[], unit: string, place = -1): HTMLElement[] {
+  if (!list.length) return []
+  const rows = el('ol')
+  list.forEach((s, i) => {
+    const row = el('li', i === place ? 'fresh' : '')
+    row.append(el('b', '', `${s.value} ${unit}`), el('span', '', s.date))
+    rows.append(row)
+  })
+  return [el('h3', '', 'I tuoi migliori'), rows]
+}
+
+const timing = (stats: Stats): Outcome['rows'] => [
+  ['tasti al minuto', keysPerMinute(stats)],
+  ['precisione', `${accuracy(stats)}%`],
+]
+
+function gameOutcome(g: Game, lost: boolean): Outcome {
+  const out: Outcome = {
+    title: lost ? copy().overTitle : 'Partita finita',
+    text: lost ? copy().overText : 'Hai chiuso la partita quando volevi tu.',
+    rows: [['punti', g.score], [copy().caught, g.caught], ...timing(g.stats)],
+    again: ['Gioca ancora', start],
+  }
+  if (g.left !== null) {
+    if (!g.over) return out // le sfide lasciate a metà non vanno in classifica
+    const list = (saved.top[recordKey()] ??= [])
+    const place = rank(list, g.score, today())
+    return {
+      ...out,
+      title: 'Tempo!',
+      text: place === 0 ? 'È il tuo miglior minuto di sempre.' : place > 0 ? 'Sei in classifica!' : 'Riprova: la classifica ti aspetta.',
+      board: { list, place, unit: 'punti' },
+    }
+  }
+  if (g.score > (saved.best[recordKey()] ?? 0)) {
+    saved.best[recordKey()] = g.score
+    out.text += ' Ed è un nuovo record!'
+  }
+  return out
+}
+
+function speedOutcome(t: SpeedTest): Outcome {
+  const out: Outcome = {
+    title: 'Test interrotto',
+    text: 'Per entrare in classifica bisogna arrivare in fondo.',
+    rows: [
+      ['parole al minuto', t.wordsPerMinute], ['parole giuste', t.rightWords],
+      ['errori', t.stats.misses], ['precisione', `${accuracy(t.stats)}%`],
+    ],
+    again: ['Riprova il test', start],
+  }
+  if (!t.over) return out
+  const list = (saved.top[recordKey()] ??= [])
+  const place = rank(list, t.wordsPerMinute, today())
+  return {
+    ...out,
+    title: 'Tempo scaduto!',
+    text: place === 0 ? 'È il tuo risultato migliore.' : place > 0 ? 'Sei in classifica!' : 'Vai con calma: prima si impara a non sbagliare, poi si corre.',
+    board: { list, place, unit: 'parole al minuto' },
+  }
+}
+
+function drillOutcome(d: Drill): Outcome {
+  const current = step()
+  const index = STEPS.indexOf(current)
+  const earned = d.over ? starsFor(accuracy(d.stats)) : 0
+  const rows: Outcome['rows'] = [['tasti', `${d.caught} di ${DRILL_LENGTH}`], ...timing(d.stats)]
+  if (!d.over) {
+    return { title: 'Tappa interrotta', text: 'Puoi riprenderla quando vuoi, dall’inizio.', rows, again: ['Ricomincia la tappa', start] }
+  }
+  if (!earned) {
+    return {
+      title: 'Ci sei quasi!',
+      text: `Per superare la tappa serve almeno l’${DRILL_ACCURACY}% di precisione. Vai pure piano: conta usare il dito giusto.`,
+      rows,
+      again: ['Riprova la tappa', start],
+    }
+  }
+
+  const isNew = !saved.stars[current.id]
+  saved.stars[current.id] = Math.max(earned, saved.stars[current.id] ?? 0)
+  const next = STEPS[index + 1]
+  if (next) saved.step = next.id
+  const welcome = isNew ? `Si unisce alla compagnia ${FRIENDS[index].name}! ` : ''
+  return {
+    title: next ? 'Tappa superata!' : 'Percorso finito!',
+    text: welcome + (next ? `Ora aggiungiamo ${describe(next)}.` : 'Il pinguino ti aspetta con tutte le lettere.'),
+    rows,
+    stars: earned,
+    friend: isNew ? index : undefined,
+    again: next ? [`Avanti: ${next.fresh.map(nameOf).join(' e ')}`, start] : ['Gioca con il pinguino', () => {
+      saved.lesson = 'tutte'
+      setMode('pinguino')
+      save()
+      start()
+    }],
+    repeat: () => {
+      saved.step = current.id
+      save()
+      start()
+    },
+  }
+}
+
+// --- Attestato ---
+
+function openDiploma() {
+  $<HTMLInputElement>('diploma-name').value = saved.name
+  $('diploma-stars').textContent = `${starCount()} stelline su ${STEPS.length * 3}`
+  $('diploma-date').textContent = today()
+  show('diploma')
+  $('diploma-name').focus()
+}
+$('open-diploma').addEventListener('click', openDiploma)
+$('earned-diploma').addEventListener('click', openDiploma)
+$('diploma-name').addEventListener('input', () => {
+  saved.name = $<HTMLInputElement>('diploma-name').value
+  save()
+})
+$('print').addEventListener('click', () => print())
+$('close-diploma').addEventListener('click', openMenu)
 
 // --- Menu ---
 
+function setMode(mode: Mode) {
+  if (mode === saved.mode) return
+  saved.mode = mode
+  document.body.dataset.mode = mode
+  stage.setMode(mode)
+  music.song = songFor(mode)
+  rest()
+}
+
+function renderSteps() {
+  for (const old of $('steps').querySelectorAll('label')) old.remove()
+  for (const s of STEPS) {
+    const label = el('label')
+    const input = el('input')
+    Object.assign(input, { type: 'radio', name: 'step', value: s.id, checked: s === step() })
+    const pair = el('span')
+    for (const key of s.fresh) {
+      const cap = el('i', '', key.toUpperCase())
+      cap.style.setProperty('--finger', colorFor(key))
+      pair.append(cap)
+    }
+    const earned = saved.stars[s.id] ?? 0
+    if (earned) label.dataset.stars = '★'.repeat(earned)
+    input.setAttribute('aria-label', `${describe(s)}${earned ? `, superata, stelline: ${earned} su 3` : ''}`)
+    label.append(input, pair)
+    $(`row-${s.row}`).append(label)
+  }
+  describeStep()
+  $('collected').textContent = starCount()
+    ? `Stelline ${starCount()} su ${STEPS.length * 3}, amici ${passedSteps().length} su ${STEPS.length}.`
+    : 'Ogni tappa superata porta stelline e un nuovo amico.'
+  $('open-diploma').hidden = !pathDone()
+}
+
+function describeStep() {
+  $('step-info').textContent = `${describe(step())}${step() === STEPS[0] ? '' : ', più i tasti già visti'}.`
+}
+
 function renderMenu() {
+  $('mode-info').textContent = MODE_INFO[saved.mode]
+  renderSteps()
   for (const [box, single] of [['letters', true], ['words', false]] as const) {
     const root = $(box)
     root.querySelectorAll('label').forEach((l) => l.remove())
@@ -167,14 +359,17 @@ function renderMenu() {
       const input = el('input')
       Object.assign(input, { type: 'radio', name: 'lesson', value: l.id })
       const text = el('span')
-      const best = saved.best[`${saved.mode}/${l.id}/${saved.difficulty}`]
+      const key = recordKey(l.id)
+      const best = saved.length === 'minuto' ? saved.top[key]?.[0]?.value : saved.best[key]
       text.append(el('b', '', l.title), el('small', '', best ? `Record: ${best} punti` : l.hint))
       label.append(input, text)
       root.append(label)
     }
   }
-  for (const name of ['mode', 'lesson', 'difficulty'] as const) {
-    const input = form.querySelector<HTMLInputElement>(`[name=${name}][value=${saved[name]}]`)
+  const list = saved.mode === 'velocita' ? (saved.top[recordKey()] ?? []) : []
+  $('speed-top').replaceChildren(...board(list, 'parole al minuto'))
+  for (const name of ['mode', 'lesson', 'difficulty', 'length', 'minutes'] as const) {
+    const input = form.querySelector<HTMLInputElement>(`[name=${name}][value="${saved[name]}"]`)
     if (input) input.checked = true
   }
 }
@@ -182,17 +377,15 @@ function renderMenu() {
 form.addEventListener('change', (e) => {
   const input = e.target as HTMLInputElement
   const data = new FormData(form)
-  const mode = data.get('mode') as Mode
-  if (mode !== saved.mode) {
-    stage.setMode(mode)
-    music.song = mode
-    stage.reset('menu')
-  }
-  saved.mode = mode
+  setMode(data.get('mode') as Mode)
+  saved.step = String(data.get('step'))
   saved.lesson = String(data.get('lesson'))
   saved.difficulty = data.get('difficulty') as Difficulty
+  saved.length = data.get('length') as Saved['length']
+  saved.minutes = Number(data.get('minutes'))
   save()
-  if (input.name !== 'lesson') {
+  if (input.name === 'step') describeStep()
+  else if (input.name !== 'lesson') {
     renderMenu()
     form.querySelector<HTMLInputElement>(`[name=${input.name}]:checked`)?.focus()
   }
@@ -206,15 +399,44 @@ form.addEventListener('submit', (e) => {
 
 function renderHud() {
   if (!game) return
-  $('score').textContent = String(game.score)
-  $('combo').textContent = game.combo >= 3 ? `${game.combo} di fila` : ''
-  $('level').replaceChildren(el('span', '', `${DIFFICULTY_NAMES[saved.difficulty]}, `), `livello ${game.level}`)
-  music.level = game.level
+  if (game instanceof Drill) {
+    $('score').textContent = `${game.caught} di ${DRILL_LENGTH}`
+    $('combo').textContent = game.combo >= 3 ? `${game.combo} di fila` : ''
+    $('level').textContent = `Tappa ${STEPS.indexOf(step()) + 1}`
+  } else if (game instanceof SpeedTest) {
+    $('level').textContent = ''
+  } else {
+    $('level').replaceChildren(el('span', '', `${DIFFICULTY_NAMES[saved.difficulty]}, `), `livello ${game.level}`)
+    music.level = game.level
+  }
+  renderClocks()
+}
+
+/** I numeri che cambiano da soli con il passare del tempo. */
+function renderClocks() {
+  let power = ''
+  if (game instanceof SpeedTest) {
+    put('score', clock(game.left))
+    // Nei primi secondi la media salta troppo per dire qualcosa.
+    put('combo', game.stats.seconds > 4 ? `${game.wordsPerMinute} parole al minuto` : '')
+  } else if (game instanceof Game) {
+    const streak = game.combo >= 3 ? `${game.combo} di fila` : ''
+    // Nella sfida di un minuto in grande c'è il tempo, e i punti stanno accanto.
+    put('score', game.left === null ? String(game.score) : clock(game.left))
+    put('combo', game.left === null ? streak : [`${game.score} punti`, streak].filter(Boolean).join(', '))
+    power = [
+      game.slow > 0 && `Tempo lento ${Math.ceil(game.slow)}`,
+      game.double > 0 && `Punti doppi ${Math.ceil(game.double)}`,
+    ].filter(Boolean).join('   ')
+  }
+  put('power', power)
+}
+function put(id: string, value: string) {
+  if ($(id).textContent !== value) $(id).textContent = value
 }
 
 function react(events: GameEvent[]) {
   if (!game || events.length === 0) return
-  const copy = COPY[saved.mode]
   for (const e of events) {
     switch (e.type) {
       case 'spawn':
@@ -222,11 +444,18 @@ function react(events: GameEvent[]) {
         break
       case 'hit':
         stage.act.hit(e.flyer)
-        sfx.letter(e.flyer.typed - 1)
+        // Nelle tappe le note salgono finché non si sbaglia.
+        sfx.letter(game instanceof Drill ? (game.combo - 1) % 8 : e.flyer.typed - 1)
+        learn(saved.weak, e.char, true)
         break
       case 'miss':
         sfx.wrong()
         if (e.flyer) labels.wrong(e.flyer)
+        if (e.expected) learn(saved.weak, e.expected, false)
+        break
+      case 'stroke':
+        sfx.key()
+        if (e.char !== ' ') learn(saved.weak, e.char, true)
         break
       case 'catch':
         stage.act.catch(e.flyer)
@@ -235,12 +464,32 @@ function react(events: GameEvent[]) {
         stage.act.land(e.flyer)
         stage.shake()
         sfx.crack()
-        if (e.lives > 0) toast(copy.lost(e.lives))
+        if (game instanceof Game && game.left !== null) {
+          // Nella sfida a tempo il danno si ripara da solo.
+          setTimeout(() => screen === 'play' && stage.act.regrow(), 4000)
+        } else if (e.lives > 0) toast(copy().lost(e.lives))
         break
       case 'level':
         sfx.level()
         if (e.lifeRegained) stage.act.regrow()
-        toast(`Livello ${e.level}! ${e.lifeRegained ? copy.level : 'Ora si va più veloci.'}`)
+        toast(`Livello ${e.level}! ${e.lifeRegained ? copy().level : 'Ora si va più veloci.'}`)
+        break
+      case 'bonus':
+        sfx.bonus()
+        if (e.bonus === 'vita') stage.act.regrow()
+        toast(e.bonus === 'vita' ? copy().life : BONUS_TEXT[e.bonus], 2600)
+        break
+      case 'goal':
+        labels.clear()
+        sfx.level()
+        // A tempo scaduto pinguino e razzo salutano; altrove c'è una festa.
+        if (game instanceof Game) stage.reset('menu')
+        else {
+          stage.act.finale()
+          stage.setShot('end')
+        }
+        show('ending')
+        setTimeout(() => screen === 'ending' && finish(false), 2200)
         break
       case 'over':
         labels.clear()
@@ -259,6 +508,7 @@ function type(char: string) {
   if (screen !== 'play' || !game) return
   keyboard.press(char)
   react(game.type(char))
+  if (game instanceof SpeedTest) text.update()
 }
 
 stage.onFinish = () => (saved.mode === 'razzo' ? sfx.boom() : sfx.gulp())
@@ -291,16 +541,20 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Backspace') {
     e.preventDefault()
     game?.release()
+    if (game instanceof SpeedTest) text.update()
   } else if (e.key.length === 1) {
     e.preventDefault()
-    if (!e.repeat && e.key !== ' ') type(e.key)
+    if (!e.repeat && (e.key !== ' ' || game instanceof SpeedTest)) type(e.key)
   }
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
   setAsleep(document.hidden)
 })
-addEventListener('resize', layout)
+addEventListener('resize', () => {
+  layout()
+  text.scroll()
+})
 addEventListener('pointermove', (e) => {
   stage.act.pointer((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
 })
@@ -336,7 +590,6 @@ onTool('toggle-keys', () => (saved.keys = !saved.keys))
 $('pause').addEventListener('click', pause)
 $('resume').addEventListener('click', resume)
 $('quit').addEventListener('click', () => finish(false))
-$('again').addEventListener('click', start)
 $('back').addEventListener('click', openMenu)
 
 // --- Via ---
@@ -345,7 +598,11 @@ let last = performance.now()
 function frame(now: number) {
   const dt = Math.min((now - last) / 1000, 0.05)
   last = now
-  if (screen === 'play' && game) react(game.update(dt))
+  if (screen === 'play' && game) {
+    react(game.update(dt))
+    renderClocks()
+    if (game instanceof SpeedTest) stage.act.pace?.(game.flow)
+  }
   const playing = (screen === 'play' || screen === 'pause') && game
   stage.update(dt, playing ? playing.urgent : null)
   if (playing) {

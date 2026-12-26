@@ -15,6 +15,7 @@
       <div class="tally">
         <strong id="score">0</strong>
         <span id="combo"></span>
+        <span id="power"></span>
       </div>
       <div class="tools">
         <span id="level">Livello 1</span>
@@ -26,20 +27,43 @@
     </header>
     <p id="toast" role="status"></p>
 
+    <div id="text" aria-hidden="true"></div>
     <div id="keyboard"></div>
 
     <main id="menu" class="slab">
       <form id="setup">
         <h1>GabryTyping</h1>
-        <fieldset class="modes">
-          <legend>Gioco</legend>
-          <label><input type="radio" name="mode" value="pinguino" /><span><b>Pinguino</b>Prendi al volo i pesci</span></label>
-          <label><input type="radio" name="mode" value="razzo" /><span><b>Razzo</b>Colpisci i meteoriti</span></label>
+        <fieldset class="modes" aria-label="Gioco">
+          <label><input type="radio" name="mode" value="pinguino" /><span>Pinguino</span></label>
+          <label><input type="radio" name="mode" value="razzo" /><span>Razzo</span></label>
+          <label><input type="radio" name="mode" value="tastiera" /><span>Tastiera</span></label>
+          <label><input type="radio" name="mode" value="velocita" /><span>Velocità</span></label>
+        </fieldset>
+        <p id="mode-info"></p>
+        <fieldset id="steps">
+          <legend>Due tasti nuovi per volta</legend>
+          <div id="row-casa"><span>Riga di casa</span></div>
+          <div id="row-alta"><span>Riga alta</span></div>
+          <div id="row-bassa"><span>Riga bassa</span></div>
+          <p id="step-info"></p>
+          <p id="progress"><span id="collected"></span> <button type="button" id="open-diploma">Vedi l’attestato</button></p>
         </fieldset>
         <div class="lessons">
           <fieldset id="letters"><legend>Lettere</legend></fieldset>
           <fieldset id="words"><legend>Parole</legend></fieldset>
         </div>
+        <fieldset class="lengths">
+          <legend>Partita</legend>
+          <label><input type="radio" name="length" value="libera" /><span>Finché hai vite</span></label>
+          <label><input type="radio" name="length" value="minuto" /><span>Sfida di un minuto</span></label>
+        </fieldset>
+        <fieldset class="lengths" id="minutes">
+          <legend>Durata</legend>
+          <label><input type="radio" name="minutes" value="1" /><span>1 minuto</span></label>
+          <label><input type="radio" name="minutes" value="2" /><span>2 minuti</span></label>
+          <label><input type="radio" name="minutes" value="5" /><span>5 minuti</span></label>
+        </fieldset>
+        <div id="speed-top"></div>
         <fieldset class="difficulties">
           <legend>Difficoltà</legend>
           <label><input type="radio" name="difficulty" value="facilissimo" /><span><b>Facilissimo</b>con tutta calma</span></label>
@@ -65,11 +89,31 @@
     <section id="results" class="slab" role="dialog" aria-labelledby="results-title">
       <div>
         <h2 id="results-title"></h2>
+        <p id="results-stars"></p>
         <p id="results-text"></p>
         <dl id="results-stats"></dl>
         <div id="results-hard"></div>
+        <div id="results-top"></div>
         <button type="button" class="go" id="again">Gioca ancora</button>
+        <button type="button" class="plain" id="repeat">Ripeti questa tappa</button>
+        <button type="button" class="plain" id="earned-diploma">Vedi l’attestato</button>
         <button type="button" class="plain" id="back">Torna al menu</button>
+      </div>
+    </section>
+
+    <section id="diploma" role="dialog" aria-labelledby="diploma-title">
+      <div class="sheet">
+        <p>GabryTyping</p>
+        <h2 id="diploma-title">Attestato</h2>
+        <p>consegnato a</p>
+        <input id="diploma-name" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Scrivi qui il tuo nome" aria-label="Nome" />
+        <p>che ha completato le 15 tappe del percorso, sa dove stanno tutti i tasti e ha fatto amicizia con tutta la compagnia del pinguino.</p>
+        <p id="diploma-stars"></p>
+        <p id="diploma-date"></p>
+      </div>
+      <div class="actions">
+        <button type="button" class="go" id="print">Stampa</button>
+        <button type="button" class="go quiet" id="close-diploma">Torna al menu</button>
       </div>
     </section>
 

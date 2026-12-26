@@ -70,6 +70,8 @@ export const sfx = {
     noise(0.5, 0.5, 5000, 200)
     tone(110, 45, 0.35, 0.25, 'sine')
   },
+  bonus: () => [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, f * 1.01, 0.16, 0.1, 'sine', i * 0.05)),
+  key: () => tone(620, 480, 0.04, 0.05, 'triangle'),
   level: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.2, 0.12, 'triangle', i * 0.09)),
   boom: () => {
     noise(0.4, 0.4, 3000, 150)

@@ -11,7 +11,7 @@ export function seaHeight(x: number, z: number, t: number) {
   return Math.sin(x * 0.42 + t * 0.9) * 0.13 + Math.sin(z * 0.55 - t * 1.1) * 0.12 + Math.sin((x + z) * 0.9 + t * 1.6) * 0.05
 }
 
-const SEA_LEVEL = -0.42
+export const SEA_LEVEL = -0.42
 
 export class World {
   #sea: THREE.Mesh

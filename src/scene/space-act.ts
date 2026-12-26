@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { LANES, type Flyer } from '../game.ts'
 import { colorFor } from '../keyboard.ts'
 import type { Act, Shot, View } from './act.ts'
+import { giftBubble } from './gift.ts'
 import { MeteorModel } from './meteor.ts'
 import { Particles } from './particles.ts'
 import { Rocket } from './rocket.ts'
@@ -63,6 +64,7 @@ export class SpaceAct implements Act {
   spawn(flyer: Flyer) {
     const model = new MeteorModel(colorFor(flyer.text[0]), 0.85 + Math.min(flyer.text.length, 9) * 0.05, flyer.id)
     const pos = this.#path(flyer, flyer.t, new THREE.Vector3())
+    if (flyer.bonus) model.root.add(giftBubble(flyer.bonus, 1.6))
     this.scene.add(model.root)
     this.#rocks.set(flyer.id, { model, flyer, pos, doomed: false })
   }

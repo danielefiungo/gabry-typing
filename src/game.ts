@@ -26,6 +26,21 @@ export const MAX_LIVES = 5
 export const LANES = [-1, -0.5, 0, 0.5, 1]
 const CATCHES_PER_LEVEL = 8
 
+/** Regali portati da qualche bersaglio: vita in più, tempo lento, punti doppi, via tutti. */
+export type Bonus = 'vita' | 'lento' | 'doppio' | 'onda'
+export const SLOW_SECONDS = 8
+export const DOUBLE_SECONDS = 10
+export const SWEEP_POINTS = 50
+const SLOW_RATE = 0.45
+
+export interface GameOptions {
+  /** Sfida a tempo: dura questi secondi e le vite non contano. */
+  seconds?: number
+  /** Tasti sbagliati spesso, da far tornare più volte. */
+  weak?: string[]
+  random?: () => number
+}
+
 export interface Flyer {
   id: number
   text: string
@@ -35,6 +50,7 @@ export interface Flyer {
   /** 0 = appare lontano, 1 = arriva a segno. */
   t: number
   flight: number
+  bonus?: Bonus
 }
 
 export type GameEvent =
@@ -44,6 +60,11 @@ export type GameEvent =
   | { type: 'catch'; flyer: Flyer; points: number }
   | { type: 'land'; flyer: Flyer; lives: number }
   | { type: 'level'; level: number; lifeRegained: boolean }
+  | { type: 'bonus'; bonus: Bonus }
+  /** Solo nel test di velocità: un tasto giusto, spazio compreso. */
+  | { type: 'stroke'; char: string }
+  /** Tappa finita, oppure tempo scaduto. */
+  | { type: 'goal' }
   | { type: 'over' }
 
 export interface Stats {
@@ -64,19 +85,30 @@ export class Game {
   level = 1
   lives = MAX_LIVES
   over = false
+  /** Secondi rimasti, nella sfida a tempo. */
+  left: number | null
+  /** Secondi rimasti dei potenziamenti. */
+  slow = 0
+  double = 0
+  /** Bersagli da far partire prima del prossimo regalo. */
+  nextBonus: number
   stats: Stats = { hits: 0, misses: 0, seconds: 0, trouble: new Map() }
 
   readonly #items: string[]
   readonly #rules: Rules
   readonly #random: () => number
+  readonly #weak: string[]
   #nextId = 1
   #untilSpawn = 0.6
   #lastText = ''
 
-  constructor(items: string[], difficulty: Difficulty, random: () => number = Math.random) {
+  constructor(items: string[], difficulty: Difficulty, { seconds, weak = [], random = Math.random }: GameOptions = {}) {
     this.#items = items
     this.#rules = DIFFICULTIES[difficulty]
     this.#random = random
+    this.#weak = weak
+    this.left = seconds ?? null
+    this.nextBonus = 5 + Math.floor(random() * 4)
   }
 
   /** Da 1 in giù: più il livello sale, più i bersagli corrono. */
@@ -104,13 +136,24 @@ export class Game {
     if (this.over) return []
     const events: GameEvent[] = []
     this.stats.seconds += dt
+    if (this.left !== null) {
+      this.left = Math.max(0, this.left - dt)
+      if (this.left === 0) {
+        this.over = true
+        return [{ type: 'goal' }]
+      }
+    }
+    // Il tempo lento frena i bersagli, non l'orologio.
+    const flow = this.slow > 0 ? dt * SLOW_RATE : dt
+    this.slow = Math.max(0, this.slow - dt)
+    this.double = Math.max(0, this.double - dt)
 
     for (const f of [...this.flyers]) {
-      f.t += dt / f.flight
+      f.t += flow / f.flight
       if (f.t < 1) continue
       this.#remove(f)
       this.combo = 0
-      this.lives--
+      if (this.left === null) this.lives--
       events.push({ type: 'land', flyer: f, lives: this.lives })
       if (this.lives <= 0) {
         this.over = true
@@ -119,7 +162,7 @@ export class Game {
       }
     }
 
-    this.#untilSpawn -= dt
+    this.#untilSpawn -= flow
     if (this.flyers.length === 0) this.#untilSpawn = Math.min(this.#untilSpawn, 0.5)
     if (this.#untilSpawn <= 0 && this.flyers.length < this.maxFlyers) {
       const flyer = this.#spawn()
@@ -163,7 +206,7 @@ export class Game {
     this.bestCombo = Math.max(this.bestCombo, this.combo)
     this.caught++
     const bonus = 1 + Math.min(Math.floor(this.combo / 5), 4)
-    const points = flyer.text.length * 10 * bonus
+    const points = flyer.text.length * 10 * bonus * (this.double > 0 ? 2 : 1)
     this.score += points
     const events: GameEvent[] = [{ type: 'catch', flyer, points }]
 
@@ -173,7 +216,33 @@ export class Game {
       if (lifeRegained) this.lives++
       events.push({ type: 'level', level: this.level, lifeRegained })
     }
+    if (flyer.bonus) events.push(...this.#unwrap(flyer.bonus))
     return events
+  }
+
+  #unwrap(bonus: Bonus): GameEvent[] {
+    const events: GameEvent[] = [{ type: 'bonus', bonus }]
+    if (bonus === 'vita') this.lives = Math.min(this.lives + 1, MAX_LIVES)
+    if (bonus === 'lento') this.slow = SLOW_SECONDS
+    if (bonus === 'doppio') this.double = DOUBLE_SECONDS
+    if (bonus === 'onda') {
+      this.score += SWEEP_POINTS
+      for (const f of [...this.flyers]) {
+        f.typed = f.text.length
+        f.bonus = undefined
+        events.push({ type: 'hit', flyer: f, char: f.text.at(-1)! }, ...this.#catch(f))
+      }
+    }
+    return events
+  }
+
+  #gift(): Bonus | undefined {
+    if (this.nextBonus-- > 0) return undefined
+    this.nextBonus = 8 + Math.floor(this.#random() * 5)
+    const gifts: Bonus[] = ['lento', 'doppio', 'onda']
+    // La vita arriva solo a chi ne ha persa una, e allora più spesso.
+    if (this.lives < MAX_LIVES) gifts.push('vita', 'vita')
+    return this.#pick(gifts)
   }
 
   #closestStartingWith(char: string): Flyer | undefined {
@@ -186,13 +255,16 @@ export class Game {
     const free = this.#items.filter((i) => !initials.has(i[0]))
     if (free.length === 0) return null
     const fresh = free.filter((i) => i !== this.#lastText)
-    const text = this.#pick(fresh.length ? fresh : free)
+    const pool = fresh.length ? fresh : free
+    // Circa una volta su tre tocca a un tasto che si sbaglia spesso.
+    const review = pool.filter((i) => this.#weak.some((k) => i.includes(k)))
+    const text = this.#pick(review.length && this.#random() < 0.35 ? review : pool)
     this.#lastText = text
 
     const busy = new Set(this.flyers.map((f) => f.lane))
     const lane = this.#pick(LANES.filter((l) => !busy.has(l)))
     const flight = (this.#rules.flight + this.#rules.perLetter * (text.length - 1)) * this.speedUp
-    const flyer: Flyer = { id: this.#nextId++, text, typed: 0, lane, t: 0, flight }
+    const flyer: Flyer = { id: this.#nextId++, text, typed: 0, lane, t: 0, flight, bonus: this.#gift() }
     this.flyers.push(flyer)
     return flyer
   }

@@ -1,3 +1,4 @@
+import { BONUS_SIGNS } from './copy.ts'
 import type { Flyer } from './game.ts'
 import { Hands } from './hands.ts'
 import { FINGERS, colorFor, fingerFor, rowsFor } from './keyboard.ts'
@@ -14,6 +15,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''
 
 /** Etichette HTML agganciate ai bersagli 3D: il testo resta nitido a ogni distanza. */
 export class Labels {
+  /** Tasti in fila uno accanto all'altro: su schermi stretti le etichette si rimpiccioliscono. */
+  inRow = false
   #root = $('labels')
   #nodes = new Map<number, { node: HTMLElement; typed: number; lift: number }>()
 
@@ -59,12 +62,13 @@ export class Labels {
           ['', f.text.slice(f.typed + 1)],
         ]
         node.replaceChildren(...parts.filter(([, t]) => t).map(([c, t]) => el('i', c, t)))
+        if (f.bonus) node.prepend(el('i', `gift ${f.bonus}`, BONUS_SIGNS[f.bonus]))
       }
       const locked = f === target
       node.classList.toggle('locked', locked)
       const single = f.text.length === 1
       const size = (single ? 26 : 21) + spot.near * (single ? 22 : 13) + (locked ? 4 : 0)
-      node.style.fontSize = `${size}px`
+      node.style.fontSize = `${this.inRow ? Math.min(size, innerWidth * (locked ? 0.075 : 0.065)) : size}px`
       const w = node.offsetWidth
       const h = node.offsetHeight
       const x = Math.min(Math.max(spot.x, w / 2 + 12), innerWidth - w / 2 - 12)

@@ -18,6 +18,10 @@ export interface Act {
   regrow(): void
   finale(): void
   pointer(x: number, y: number): void
+  /** Solo nel test di velocità: lo slancio di chi scrive, da 0 a 1. */
+  pace?(value: number): void
+  /** Solo nel percorso: gli amici già sbloccati, e quello appena arrivato. */
+  friends?(ids: number[], newest: number | null): void
   positionOf(id: number): THREE.Vector3 | null
   update(dt: number, time: number, urgent: Flyer | null): void
 }

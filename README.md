@@ -19,8 +19,31 @@ Scrivi la lettera o la parola che vedi sul bersaglio prima che arrivi.
 
 - **Pinguino**: i pesci saltano fuori dal mare e il pinguino li prende al volo. Ogni pesce mancato stacca un pezzo di ghiaccio.
 - **Razzo**: ogni lettera giusta spara un colpo e a parola finita il meteorite esplode. Ogni meteorite mancato spegne uno scudo.
+- **Tastiera**: un percorso per imparare dove stanno i tasti, senza tempo e senza vite. A ogni lettera giusta il pinguino salta sul tasto dopo.
+- **Velocità**: un test con parole ferme e un tempo di 1, 2 o 5 minuti.
 
-Il colore del bersaglio indica il dito da usare, lo stesso colore del tasto sulla tastiera a schermo. Sopra la tastiera si vedono anche le due mani: il dito giusto si colora, va sul tasto e torna alla posizione di riposo. Ogni 8 bersagli si sale di livello: si va più veloci e si recupera una vita, se ne manca qualcuna.
+Il colore del bersaglio indica il dito da usare, lo stesso colore del tasto sulla tastiera a schermo. Sopra la tastiera si vedono anche le due mani: il dito giusto si colora, va sul tasto e torna alla posizione di riposo.
+
+### Il percorso di Tastiera
+
+Sono 15 tappe. Ognuna aggiunge due tasti, da premere con lo stesso dito delle due mani, e ripassa quelli già visti: F J, D K, S L, A Ò, G H, poi la riga alta e quella bassa. Una tappa dura 20 tasti e si supera con almeno l'80% di precisione. Sono tutte sempre aperte, quindi si può saltare avanti o tornare indietro.
+
+Ogni tappa dà da una a tre stelline (80%, 90% e 95% di precisione) e la prima volta sblocca un nuovo amico del pinguino. Superate tutte e 15 c'è un attestato da stampare con il proprio nome.
+
+### Pinguino e Razzo
+
+Ogni 8 bersagli si sale di livello: si va più veloci e si recupera una vita, se ne manca qualcuna.
+
+Ogni tanto un bersaglio arriva dentro una bolla e porta un regalo:
+
+| Simbolo | Regalo |
+| --- | --- |
+| ♥ | una vita in più, solo se ne manca qualcuna |
+| ½ | tempo lento per 8 secondi |
+| ×2 | punti doppi per 10 secondi |
+| ✦ | colpisce tutti i bersagli in volo e dà 50 punti |
+
+Si può giocare finché ci sono vite, oppure fare la **sfida di un minuto**: le vite non contano e i cinque punteggi migliori restano in classifica.
 
 Ci sono quattro difficoltà, ognuna con i propri record:
 
@@ -30,6 +53,14 @@ Ci sono quattro difficoltà, ognuna con i propri record:
 | Facile | da 2 a 3 | 9,5 secondi |
 | Medio | da 3 a 4 | 7 secondi |
 | Difficile | da 4 a 5 | 5 secondi |
+
+### Velocità
+
+Il tempo parte al primo tasto; dopo ogni parola si preme la barra spaziatrice e con `Backspace` si corregge. Come nei test classici, una "parola al minuto" vale cinque battute, spazi compresi, e contano solo le parole scritte giuste. Serve una tastiera vera.
+
+### In tutte le modalità
+
+I tasti sbagliati più spesso tornano più volte nelle partite e nelle tappe, finché non si imparano. Record, stelline e classifiche restano nel browser: non vengono inviati da nessuna parte.
 
 `Backspace` lascia andare la parola iniziata, `Esc` mette in pausa. La tastiera a schermo segue la disposizione italiana.
 
@@ -41,15 +72,18 @@ A ogni push su `main`, `.github/workflows/pages.yml` prova le regole, crea la ve
 
 | Cosa | File |
 | --- | --- |
-| Parole ed esercizi | `src/lessons.ts` |
+| Tappe, parole ed esercizi | `src/lessons.ts` |
 | Difficoltà, punti, vite, livelli | `src/game.ts` |
+| Regole delle tappe e del test di velocità | `src/drill.ts`, `src/speed.ts` |
+| Record, stelline, tasti da ripassare | `src/save.ts` |
+| Amici da sbloccare | `src/scene/friends.ts` |
 | Diteggiatura e colori delle dita | `src/keyboard.ts` |
 | Mani disegnate sulla tastiera | `src/hands.ts` |
 | Musica (due brani) e suoni | `src/music.ts`, `src/audio.ts` |
 | Personaggi e ambienti 3D | `src/scene/` |
-| Testi e schermate | `index.html`, `src/main.ts` |
+| Testi e schermate | `index.html`, `src/copy.ts`, `src/main.ts` |
 
-`src/game.ts` non conosce la grafica: produce eventi (`spawn`, `hit`, `catch`, `land`…) che ogni gioco mette in scena a modo suo. Per aggiungere un terzo gioco basta un nuovo `Act` (vedi `src/scene/act.ts`), da registrare in `src/scene/stage.ts` e nel menu.
+`src/game.ts` non conosce la grafica: produce eventi (`spawn`, `hit`, `catch`, `land`…) che ogni modalità mette in scena a modo suo; `src/drill.ts` fa lo stesso per le tappe. Per aggiungere un altro gioco basta un nuovo `Act` (vedi `src/scene/act.ts`), da registrare in `src/scene/stage.ts` e nel menu.
 
 ## Licenza
 
