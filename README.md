@@ -17,7 +17,7 @@ npm run build    # crea la versione da pubblicare in dist/
 
 Scrivi la lettera o la parola che vedi sul bersaglio prima che arrivi.
 
-- **Pinguino**: i pesci saltano fuori dal mare e il pinguino li prende al volo. Ogni pesce mancato stacca un pezzo di ghiaccio.
+- **Pinguino**: i pesci saltano fuori dal mare e Pino il pinguino li prende al volo. Ogni pesce mancato stacca un pezzo di ghiaccio.
 - **Razzo**: ogni lettera giusta spara un colpo e a parola finita il meteorite esplode. Ogni meteorite mancato spegne uno scudo.
 - **Tastiera**: un percorso per imparare dove stanno i tasti, senza tempo e senza vite. A ogni lettera giusta il pinguino salta sul pezzo di ghiaccio dopo, fino all'amico da salvare in fondo.
 - **Velocità**: un test con parole ferme e un tempo di 1, 2 o 5 minuti.
@@ -28,7 +28,7 @@ Il colore del bersaglio indica il dito da usare, lo stesso colore del tasto sull
 
 Sono 15 tappe. Ognuna aggiunge due tasti, da premere con lo stesso dito delle due mani, e ripassa quelli già visti: F J, D K, S L, A Ò, G H, poi la riga alta e quella bassa. Una tappa dura 20 tasti e si supera con almeno l'80% di precisione. Sono tutte sempre aperte, quindi si può saltare avanti o tornare indietro.
 
-Ogni tappa dà da una a tre stelline (80%, 90% e 95% di precisione) e in fondo c'è un amico rimasto solo sul ghiaccio: se la tappa è superata il pinguino lo salva, e da quel momento l'amico compare nel menu. Superate tutte e 15 c'è un attestato da stampare con il proprio nome.
+Ogni tappa dà da una a tre stelline (80%, 90% e 95% di precisione) e in fondo c'è un amico rimasto solo sul ghiaccio: se la tappa è superata il pinguino lo salva, e da quel momento l'amico compare nel menu e si può scegliere come personaggio al posto del pinguino. Superate tutte e 15 c'è un attestato da stampare con il proprio nome.
 
 ### Pinguino e Razzo
 
@@ -77,6 +77,7 @@ A ogni push su `main`, `.github/workflows/pages.yml` prova le regole, crea la ve
 | Regole delle tappe e del test di velocità | `src/drill.ts`, `src/speed.ts` |
 | Record, stelline, tasti da ripassare | `src/save.ts` |
 | Amici da salvare | `src/scene/friends.ts`, `src/scene/castaway.ts` |
+| Movimenti di chi gioca | `src/scene/hero.ts`, `src/scene/rig.ts` |
 | Diteggiatura e colori delle dita | `src/keyboard.ts` |
 | Mani disegnate sulla tastiera | `src/hands.ts` |
 | Musica (due brani) e suoni | `src/music.ts`, `src/audio.ts` |

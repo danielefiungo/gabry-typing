@@ -1,5 +1,6 @@
 import type * as THREE from 'three'
 import type { Flyer } from '../game.ts'
+import type { Who } from './hero.ts'
 
 export type Shot = 'menu' | 'play' | 'end'
 export type View = { from: [number, number, number]; to: [number, number, number] }
@@ -19,6 +20,8 @@ export interface Act {
   /** `won`: nel percorso, se la tappa è superata. */
   finale(won?: boolean): void
   pointer(x: number, y: number): void
+  /** Cambia chi gioca; nel razzo c'è sempre l'astronauta. */
+  hero?(who: Who): void
   /** Solo nel test di velocità: lo slancio di chi scrive, da 0 a 1. */
   pace?(value: number): void
   /** Solo nel percorso: gli amici già sbloccati, e quello appena arrivato. */

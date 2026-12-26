@@ -16,7 +16,8 @@ import { LESSONS, SPEED_WORDS, STEPS } from './lessons.ts'
 import { Music } from './music.ts'
 import { isArrow, moveFocus } from './nav.ts'
 import { learn, load, rank, save, saved, weakKeys, type Saved, type Score } from './save.ts'
-import { FRIENDS } from './scene/friends.ts'
+import { FRIENDS, PENGUIN } from './scene/friends.ts'
+import type { Who } from './scene/hero.ts'
 import { Stage, type Mode } from './scene/stage.ts'
 import { SpeedTest } from './speed.ts'
 import { TypingText } from './typing-text.ts'
@@ -259,6 +260,8 @@ function speedOutcome(t: SpeedTest): Outcome {
 function drillOutcome(d: Drill): Outcome {
   const current = step()
   const index = STEPS.indexOf(current)
+  // Se quell'amico sta giocando, sul ghiaccio c'era il pinguino.
+  const rescued = hero() === index ? null : index
   const earned = d.over ? starsFor(accuracy(d.stats)) : 0
   const rows: Outcome['rows'] = [['tasti', `${d.caught} di ${DRILL_LENGTH}`], ...timing(d.stats)]
   if (!d.over) {
@@ -267,7 +270,7 @@ function drillOutcome(d: Drill): Outcome {
   if (!earned) {
     return {
       title: 'Ci sei quasi!',
-      text: `${FRIENDS[index].name} ti aspetta ancora: per il salvataggio serve almeno l’${DRILL_ACCURACY}% di precisione. Vai pure piano, conta usare il dito giusto.`,
+      text: `${heroName(rescued)} ti aspetta ancora: per il salvataggio serve almeno l’${DRILL_ACCURACY}% di precisione. Vai pure piano, conta usare il dito giusto.`,
       rows,
       again: ['Riprova la tappa', start],
     }
@@ -279,11 +282,11 @@ function drillOutcome(d: Drill): Outcome {
   if (next) saved.step = next.id
   return {
     title: next ? 'Tappa superata!' : 'Percorso finito!',
-    text: `Il pinguino ha salvato ${FRIENDS[index].name}! ` + (next ? `Ora aggiungiamo ${describe(next)}.` : 'Ora sai dove stanno tutte le lettere.'),
+    text: `${heroName(hero())} ha salvato ${heroName(rescued)}${isNew ? ', che ora è tra i tuoi personaggi' : ''}! ` + (next ? `Ora aggiungiamo ${describe(next)}.` : 'Ora sai dove stanno tutte le lettere.'),
     rows,
     stars: earned,
     friend: isNew ? index : undefined,
-    again: next ? [`Avanti: ${next.fresh.map(nameOf).join(' e ')}`, start] : ['Gioca con il pinguino', () => {
+    again: next ? [`Avanti: ${next.fresh.map(nameOf).join(' e ')}`, start] : ['Gioca a Pinguino', () => {
       saved.lesson = 'tutte'
       setMode('pinguino')
       save()
@@ -316,6 +319,38 @@ $('print').addEventListener('click', () => print())
 $('close-diploma').addEventListener('click', openMenu)
 
 // --- Menu ---
+
+/** Chi si può scegliere: il pinguino e gli amici già salvati. */
+const cast = (): Who[] => [null, ...passedSteps()]
+function hero(): Who {
+  const at = STEPS.findIndex((s) => s.id === saved.hero)
+  return at >= 0 && saved.stars[saved.hero] ? at : null
+}
+const identity = (who: Who) => (who === null ? PENGUIN : FRIENDS[who])
+const heroName = (who: Who) => identity(who).name
+
+function changeHero(by: number) {
+  const list = cast()
+  const who = list[(list.indexOf(hero()) + by + list.length) % list.length]
+  saved.hero = who === null ? 'pinguino' : STEPS[who].id
+  save()
+  stage.setHero(who)
+  rest()
+  renderHero()
+}
+function renderHero() {
+  const total = cast().length
+  $('who').classList.toggle('alone', total === 1)
+  const { name, species } = identity(hero())
+  $('hero-name').textContent = name.split(' ')[0]
+  $('hero-species').textContent = `Specie: ${species}`
+  $('hero-info').textContent = total === 1
+    ? 'Salva gli amici in Tastiera per giocare con loro'
+    : `${total} personaggi su ${FRIENDS.length + 1}`
+}
+$('who-back').addEventListener('click', () => changeHero(-1))
+$('who-next').addEventListener('click', () => changeHero(1))
+$('hero').addEventListener('click', () => changeHero(1))
 
 function setMode(mode: Mode) {
   if (mode === saved.mode) return
@@ -357,6 +392,7 @@ function describeStep() {
 
 function renderMenu() {
   $('mode-info').textContent = MODE_INFO[saved.mode]
+  renderHero()
   renderSteps()
   for (const [box, single] of [['letters', true], ['words', false]] as const) {
     const root = $(box)
@@ -560,11 +596,13 @@ function steer(e: KeyboardEvent, at: 'menu' | 'pause' | 'results' | 'diploma') {
     if (active === $('diploma-name') && sideways) return
     e.preventDefault()
     const panel = $({ menu: 'setup', pause: 'paused', results: 'results', diploma: 'diploma' }[at])
-    moveFocus(e.key, at === 'diploma' ? [panel] : [$('hud'), panel], main)
+    // Sul personaggio, le frecce di lato passano subito a quello dopo.
+    if (active === $('hero') && sideways) return changeHero(e.key === 'ArrowLeft' ? -1 : 1)
+    moveFocus(e.key, at === 'diploma' ? [panel] : [$('hud'), panel, $('who')], main)
   } else if (e.key === 'Enter') {
     // Tenendo premuto Invio non si saltano le schermate.
     if (e.repeat) return e.preventDefault()
-    if (active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement) return
+    if ((active instanceof HTMLButtonElement && active !== $('hero')) || active instanceof HTMLAnchorElement) return
     e.preventDefault()
     if (at === 'menu') start()
     else if (active === $('diploma-name')) main?.focus()
@@ -656,6 +694,7 @@ function frame(now: number) {
   requestAnimationFrame(frame)
 }
 
+stage.setHero(hero())
 renderToggles()
 openMenu()
 requestAnimationFrame(frame)

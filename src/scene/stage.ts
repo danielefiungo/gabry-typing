@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Flyer } from '../game.ts'
 import type { Act, Shot } from './act.ts'
+import type { Who } from './hero.ts'
 import { IceAct } from './ice-act.ts'
 import { PathAct } from './path-act.ts'
 import { RaceAct } from './race-act.ts'
@@ -26,6 +27,7 @@ export class Stage {
   #renderer: THREE.WebGLRenderer
   #camera = new THREE.PerspectiveCamera(46, 1, 0.1, 700)
   #acts = new Map<Mode, Act>()
+  #hero: Who = null
   #time = 0
   #shot: Shot = 'menu'
   #from = new THREE.Vector3()
@@ -55,9 +57,15 @@ export class Stage {
       this.#acts.set(mode, act)
     }
     this.act = act
+    act.hero?.(this.#hero)
     const view = act.shots[this.#shot]
     this.#from.set(...view.from)
     this.#to.set(...view.to)
+  }
+
+  setHero(who: Who) {
+    this.#hero = who
+    this.act.hero?.(who)
   }
 
   resize() {

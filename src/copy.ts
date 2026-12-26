@@ -18,7 +18,7 @@ export const COPY = {
     level: 'Un pezzo di ghiaccio è tornato a galla.',
     life: 'Vita in più: è tornato un pezzo di ghiaccio!',
     overTitle: 'Splash!',
-    overText: 'Il ghiaccio è finito e il pinguino si è tuffato. L’acqua è fantastica.',
+    overText: 'Il ghiaccio è finito e non resta che un bel tuffo. L’acqua è fantastica.',
     caught: 'pesci presi',
   },
   razzo: {

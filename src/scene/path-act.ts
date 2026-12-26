@@ -4,8 +4,7 @@ import type { Flyer } from '../game.ts'
 import { colorFor } from '../keyboard.ts'
 import type { Act, Shot, View } from './act.ts'
 import { Castaway, RESCUE_TIME } from './castaway.ts'
-import { FRIENDS, buildFriend } from './friends.ts'
-import { Penguin } from './penguin.ts'
+import { Hero, figure, type Who } from './hero.ts'
 import { ease, hash, mesh } from './util.ts'
 import { World, seaHeight } from './world.ts'
 
@@ -52,7 +51,7 @@ export class PathAct implements Act {
   onFinish = () => {}
 
   #world = new World(this.scene)
-  #penguin = new Penguin()
+  #hero = new Hero()
   #tiles: Tile[] = []
   #ice = new THREE.MeshStandardMaterial({
     color: '#dff0ff', roughness: 0.4, flatShading: true, emissive: '#2c8fd0', emissiveIntensity: 0.15,
@@ -67,12 +66,13 @@ export class PathAct implements Act {
   #party = false
   #nextLeap = 0
   #castaway: Castaway | null = null
+  #who: Who = null
   #friends: { root: THREE.Group; body: THREE.Group; id: number; hop: number; seat: number }[] = []
 
   constructor() {
     const stand = new THREE.Group()
     stand.position.x = HOME_X
-    stand.add(this.#penguin.root)
+    stand.add(this.#hero.root)
     this.scene.add(stand)
   }
 
@@ -84,7 +84,7 @@ export class PathAct implements Act {
     this.#party = false
     if (this.#castaway) this.scene.remove(this.#castaway.root)
     this.#castaway = null
-    this.#penguin.reset(shot === 'play' ? 'play' : 'menu')
+    this.#hero.reset(shot === 'play' ? 'play' : 'menu')
     for (let i = 0; i <= (shot === 'play' ? 0 : 4); i++) this.#add(i)
     for (const t of this.#tiles) t.time = 1
   }
@@ -98,7 +98,7 @@ export class PathAct implements Act {
       root.position.set(HOME_X + x, 0, z)
       const seat = seatHeight(z)
       mesh(PAD, this.#ice, root).scale.y = 1 + seat * 4
-      const body = buildFriend(FRIENDS[id])
+      const body = figure(this.#standIn(id))
       body.scale.setScalar(isNew ? 1.15 : 1.25)
       body.rotation.y = -x * 0.04
       root.add(body)
@@ -108,12 +108,17 @@ export class PathAct implements Act {
   }
 
   rescue(id: number) {
-    this.#castaway = new Castaway(id, FLOES[id % FLOES.length], [this.#snow, this.#side])
+    this.#castaway = new Castaway(this.#standIn(id), FLOES[id % FLOES.length], [this.#snow, this.#side])
     this.scene.add(this.#castaway.root)
   }
 
+  hero(who: Who) {
+    this.#who = who
+    this.#hero.become(who)
+  }
+
   pointer(x: number, y: number) {
-    this.#penguin.lookAtPointer(x, y)
+    this.#hero.lookAtPointer(x, y)
   }
 
   positionOf(id: number) {
@@ -128,7 +133,7 @@ export class PathAct implements Act {
 
   catch(flyer: Flyer) {
     this.#place = flyer.id
-    this.#penguin.leap()
+    this.#hero.leap()
     this.#world.particles.burst(new THREE.Vector3(HOME_X, 0.2, 0.6), colorFor(flyer.text), 12, 4, 0.12)
   }
 
@@ -162,11 +167,11 @@ export class PathAct implements Act {
       return false
     })
     const under = this.#tiles.find((t) => t.place === this.#place)
-    this.#penguin.root.parent!.position.y = ease(this.#penguin.root.parent!.position.y, under?.root.position.y ?? 0, 14, dt)
+    this.#hero.root.parent!.position.y = ease(this.#hero.root.parent!.position.y, under?.root.position.y ?? 0, 14, dt)
 
     if (this.#party && (this.#nextLeap -= dt) <= 0) {
       this.#nextLeap = 0.7
-      this.#penguin.leap()
+      this.#hero.leap()
       for (const k of 'asdfjklò') {
         const at = new THREE.Vector3(HOME_X + (Math.random() - 0.5) * 4, 2.5 + Math.random() * 1.5, 0)
         this.#world.particles.burst(at, colorFor(k), 5, 4, 0.13)
@@ -191,8 +196,13 @@ export class PathAct implements Act {
       f.body.scale.y = f.body.scale.x * (1 + jump * 0.06 + Math.sin(time * 2.5 + f.id) * 0.012)
     }
     // Guarda sempre avanti, verso il prossimo pezzo.
-    this.#penguin.watch(FORWARD)
-    this.#penguin.update(dt, time)
+    this.#hero.watch(FORWARD)
+    this.#hero.update(dt, time)
+  }
+
+  /** Se un amico sta giocando, al suo posto c'è il pinguino. */
+  #standIn(id: number): Who {
+    return id === this.#who ? null : id
   }
 
   #add(place: number) {

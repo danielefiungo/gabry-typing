@@ -25,7 +25,7 @@ button { cursor: pointer; }
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* Ogni schermata mostra solo le proprie parti. */
-#hud, #labels, #keyboard, #toast, #text, #diploma, .slab { display: none; }
+#hud, #labels, #keyboard, #toast, #text, #diploma, #who, .slab { display: none; }
 [data-screen='menu'] #menu,
 [data-screen='pause'] #paused,
 [data-screen='results'] #results { display: grid; }
@@ -217,6 +217,18 @@ kbd { width: 1.35rem; border: 1px solid var(--ice-line); border-bottom-width: 3p
 }
 [data-screen='menu'] #credits { display: block; }
 
+/* La targhetta sotto il personaggio, per cambiarlo. Nel razzo c'è sempre l'astronauta. */
+[data-screen='menu']:not([data-mode='razzo']) #who { display: flex; }
+#who { position: fixed; z-index: 4; bottom: 4.2rem; left: calc(clamp(1rem, 4vw, 4rem) + 35rem); right: 0; align-items: center; justify-content: center; gap: 0.5rem; }
+#who button { border: 0; border-radius: 0.8rem; background: rgb(29 38 80 / 0.86); color: #fff; }
+#who button:hover { background: #2c3872; }
+#hero { min-width: 15rem; padding: 0.45rem 1rem 0.55rem; }
+#hero b { display: block; font: 400 1.35rem/1.2 var(--display); }
+#hero span { display: block; line-height: 1.3; }
+#hero small { display: block; color: #d5def5; font-size: 0.85rem; line-height: 1.3; }
+#who-back, #who-next { width: 2.6rem; height: 2.6rem; font: 400 1.8rem/1 var(--display); }
+#who.alone :is(#who-back, #who-next) { display: none; }
+
 #labels { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
 .label {
   position: absolute;
@@ -381,7 +393,23 @@ dt { font-size: 0.95rem; color: var(--ink-soft); }
   /* In alto non c'è posto: l'avviso va appena sopra la tastiera. */
   #toast { top: auto; left: 50%; bottom: calc(var(--keys, 0px) + 1rem); }
 }
+@media (max-width: 62rem) {
+  /* Il pannello copre il personaggio: la targhetta va in basso, accanto alla licenza. */
+  #who { left: 0.6rem; right: auto; bottom: 0.5rem; gap: 0.3rem; }
+  #hero { min-width: 0; max-width: 12rem; padding: 0.35rem 0.8rem; }
+  #hero b { font-size: 1.1rem; }
+  #hero span { font-size: 0.9rem; }
+  #who:not(.alone) small { display: none; }
+  #who.alone small { font-size: 0.75rem; }
+  .slab > * { max-height: calc(100dvh - 8rem); }
+}
 @media (max-width: 40rem) {
+  .hint { display: none; }
+  #hero { max-width: 9.5rem; padding-inline: 0.5rem; }
+  #hero span { font-size: 0.8rem; }
+  #who.alone #hero { max-width: 14rem; }
+  #who-back, #who-next { width: 2rem; }
+  #credits { max-width: 8rem; text-align: center; line-height: 1.2; }
   .slab > * { padding: 1.5rem 1.4rem 1.7rem; max-height: calc(100dvh - 8rem); }
   #mode-info { display: none; }
   .lessons { gap: 0 1rem; }

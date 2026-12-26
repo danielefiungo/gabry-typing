@@ -4,7 +4,7 @@ import { colorFor } from '../keyboard.ts'
 import type { Act, Shot, View } from './act.ts'
 import { FishModel } from './fish.ts'
 import { Floe } from './floe.ts'
-import { Penguin } from './penguin.ts'
+import { Hero, type Who } from './hero.ts'
 import { giftBubble } from './gift.ts'
 import { lerp } from './util.ts'
 import { World, seaHeight } from './world.ts'
@@ -23,7 +23,7 @@ export class IceAct implements Act {
   }
   onFinish = () => {}
 
-  #penguin = new Penguin()
+  #hero = new Hero()
   #world = new World(this.scene)
   #floe = new Floe()
   #swimmers = new Map<number, Swimmer>()
@@ -31,8 +31,8 @@ export class IceAct implements Act {
 
   constructor() {
     this.scene.add(this.#floe.root)
-    this.#floe.root.add(this.#penguin.root)
-    this.#penguin.onSplash = (at) => this.#world.splash(at, 7)
+    this.#floe.root.add(this.#hero.root)
+    this.#hero.onSplash = (at) => this.#world.splash(at, 7)
   }
 
   reset(shot: Shot) {
@@ -40,11 +40,15 @@ export class IceAct implements Act {
     this.#swimmers.clear()
     this.#snacks = []
     this.#floe.reset()
-    this.#penguin.reset(shot === 'play' ? 'play' : 'menu')
+    this.#hero.reset(shot === 'play' ? 'play' : 'menu')
+  }
+
+  hero(who: Who) {
+    this.#hero.become(who)
   }
 
   pointer(x: number, y: number) {
-    this.#penguin.lookAtPointer(x, y)
+    this.#hero.lookAtPointer(x, y)
   }
 
   positionOf(id: number) {
@@ -71,8 +75,8 @@ export class IceAct implements Act {
     if (!s) return
     this.#swimmers.delete(flyer.id)
     this.#snacks.push({ model: s.model, color: colorFor(flyer.text[0]), from: s.pos.clone(), time: 0 })
-    this.#penguin.goTo(s.pos.x)
-    this.#penguin.leap()
+    this.#hero.goTo(s.pos.x)
+    this.#hero.leap()
   }
 
   land(flyer: Flyer) {
@@ -83,7 +87,7 @@ export class IceAct implements Act {
     const broken = this.#floe.breakNear(s.pos)
     this.#world.particles.burst(s.pos, '#eef7ff', 16, 5, 0.17)
     if (broken) this.#world.splash(broken.clone().multiplyScalar(1.25), 5)
-    this.#penguin.mope()
+    this.#hero.mope()
   }
 
   regrow() {
@@ -97,7 +101,7 @@ export class IceAct implements Act {
       this.scene.remove(s.model.root)
     }
     this.#swimmers.clear()
-    this.#penguin.dive()
+    this.#hero.dive()
   }
 
   update(dt: number, time: number, urgent: Flyer | null) {
@@ -117,9 +121,9 @@ export class IceAct implements Act {
     }
 
     const watched = urgent && this.#swimmers.get(urgent.id)
-    this.#penguin.watch(watched ? watched.pos : null)
-    if (watched && urgent.typed > 0) this.#penguin.goTo(watched.pos.x * 0.6)
-    this.#penguin.update(dt, time)
+    this.#hero.watch(watched ? watched.pos : null)
+    if (watched && urgent.typed > 0) this.#hero.goTo(watched.pos.x * 0.6)
+    this.#hero.update(dt, time)
     this.#feed(dt, time)
   }
 
@@ -134,7 +138,7 @@ export class IceAct implements Act {
   }
 
   #feed(dt: number, time: number) {
-    const mouth = this.#penguin.mouth.getWorldPosition(new THREE.Vector3())
+    const mouth = this.#hero.mouth.getWorldPosition(new THREE.Vector3())
     this.#snacks = this.#snacks.filter((s) => {
       s.time += dt
       const k = Math.min(s.time / EAT_TIME, 1)
@@ -147,7 +151,7 @@ export class IceAct implements Act {
       if (k < 1) return true
       this.scene.remove(root)
       this.#world.particles.burst(mouth, s.color, 14, 4, 0.12)
-      this.#penguin.swallow()
+      this.#hero.swallow()
       this.onFinish()
       return false
     })

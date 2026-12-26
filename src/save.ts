@@ -23,6 +23,8 @@ export interface Saved {
   /** Quanto dà ancora fastidio ogni tasto: sale a ogni errore, scende a ogni colpo giusto. */
   weak: Record<string, number>
   name: string
+  /** Chi gioca: 'pinguino', oppure la tappa in fondo a cui è stato salvato. */
+  hero: string
   muted: boolean
   music: boolean
   keys: boolean
@@ -31,7 +33,7 @@ export interface Saved {
 const STORE = 'gabrytyping'
 export const saved: Saved = {
   mode: 'pinguino', lesson: LESSONS[0].id, difficulty: 'facile', length: 'libera', minutes: 1, best: {}, top: {},
-  step: STEPS[0].id, stars: {}, weak: {}, name: '',
+  step: STEPS[0].id, stars: {}, weak: {}, name: '', hero: 'pinguino',
   muted: false, music: true, keys: true,
 }
 

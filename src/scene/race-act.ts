@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Act, Shot, View } from './act.ts'
-import { Penguin } from './penguin.ts'
+import { Hero, type Who } from './hero.ts'
 import { ease, hash, lerp, mesh, roughen } from './util.ts'
 import { SEA_LEVEL, World, seaHeight } from './world.ts'
 
@@ -19,7 +19,7 @@ export class RaceAct implements Act {
   onFinish = () => {}
 
   #world = new World(this.scene)
-  #penguin = new Penguin()
+  #hero = new Hero()
   #board = new THREE.Group()
   #ice: { mesh: THREE.Mesh; x: number }[] = []
   #pace = 0
@@ -35,7 +35,7 @@ export class RaceAct implements Act {
     })
     const slab = mesh(new THREE.CylinderGeometry(1, 0.86, 0.42, 9), [side, top, side], this.#board, [0, -0.21, 0])
     slab.scale.set(2.5, 1, 1.35)
-    this.#board.add(this.#penguin.root)
+    this.#board.add(this.#hero.root)
     this.scene.add(this.#board)
 
     const chunk = new THREE.MeshStandardMaterial({ color: '#e4f0ff', roughness: 0.6, flatShading: true, emissive: '#5b8fd0', emissiveIntensity: 0.16 })
@@ -52,11 +52,15 @@ export class RaceAct implements Act {
   reset(shot: Shot) {
     this.#party = false
     this.#pace = 0
-    this.#penguin.reset(shot === 'play' ? 'play' : 'menu')
+    this.#hero.reset(shot === 'play' ? 'play' : 'menu')
+  }
+
+  hero(who: Who) {
+    this.#hero.become(who)
   }
 
   pointer(x: number, y: number) {
-    this.#penguin.lookAtPointer(x, y)
+    this.#hero.lookAtPointer(x, y)
   }
 
   /** Slancio di chi scrive, da 0 a 1. */
@@ -105,9 +109,9 @@ export class RaceAct implements Act {
 
     if (this.#party && (this.#nextLeap -= dt) <= 0) {
       this.#nextLeap = 0.75
-      this.#penguin.leap()
+      this.#hero.leap()
     }
-    this.#penguin.watch(FORWARD)
-    this.#penguin.update(dt, time)
+    this.#hero.watch(FORWARD)
+    this.#hero.update(dt, time)
   }
 }
