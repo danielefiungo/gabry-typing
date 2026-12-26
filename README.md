@@ -2,25 +2,24 @@
 
 Un gioco in 3D, nel browser, per imparare a scrivere con dieci dita. Si ispira a Tux Typing.
 
-**Gioca qui: https://danielefiungo.github.io/gabry-typing/**
+## ▶ [Gioca subito: danielefiungo.github.io/gabry-typing](https://danielefiungo.github.io/gabry-typing/)
 
-## Avvio
+È gratis e non c'è niente da installare: basta un browser, meglio se su un computer con la tastiera.
 
-```sh
-npm install
-npm run dev      # apre il gioco su http://localhost:5173
-npm test         # prova le regole del gioco
-npm run build    # crea la versione da pubblicare in dist/
-```
+[![Il menu di GabryTyping: a sinistra la scelta del gioco, a destra Pino il pinguino sul ghiaccio](docs/menu.jpg)](https://danielefiungo.github.io/gabry-typing/)
 
 ## Come si gioca
 
 Scrivi la lettera o la parola che vedi sul bersaglio prima che arrivi.
 
-- **Pinguino**: i pesci saltano fuori dal mare e Pino il pinguino li prende al volo. Ogni pesce mancato stacca un pezzo di ghiaccio.
-- **Razzo**: ogni lettera giusta spara un colpo e a parola finita il meteorite esplode. Ogni meteorite mancato spegne uno scudo.
-- **Tastiera**: un percorso per imparare dove stanno i tasti, senza tempo e senza vite. A ogni lettera giusta il pinguino salta sul pezzo di ghiaccio dopo, fino all'amico da salvare in fondo.
-- **Velocità**: un test con parole ferme e un tempo di 1, 2 o 5 minuti.
+| | |
+| --- | --- |
+| ![Pinguino: due pesci saltano dal mare con le parole "fata" e "muso"](docs/pinguino.jpg) | ![Razzo: un meteorite esplode davanti al razzo, altri due portano le parole "pinguino" e "dinosauro"](docs/razzo.jpg) |
+| **Pinguino**: i pesci saltano fuori dal mare e Pino il pinguino li prende al volo. Ogni pesce mancato stacca un pezzo di ghiaccio. | **Razzo**: ogni lettera giusta spara un colpo e a parola finita il meteorite esplode. Ogni meteorite mancato spegne uno scudo. |
+| ![Tastiera: il pinguino salta da un pezzo di ghiaccio all'altro verso un gufo che chiede aiuto](docs/tastiera.jpg) | ![Velocità: il pinguino corre su una lastra di ghiaccio sotto il testo da scrivere](docs/velocita.jpg) |
+| **Tastiera**: un percorso per imparare dove stanno i tasti, senza tempo e senza vite. A ogni lettera giusta il pinguino salta sul pezzo di ghiaccio dopo, fino all'amico da salvare in fondo. | **Velocità**: un test con parole ferme e un tempo di 1, 2 o 5 minuti. |
+
+Chi comincia da zero può partire da **Tastiera**.
 
 Il colore del bersaglio indica il dito da usare, lo stesso colore del tasto sulla tastiera a schermo. Sopra la tastiera si vedono anche le due mani: il dito giusto si colora, va sul tasto e torna alla posizione di riposo.
 
@@ -28,11 +27,13 @@ Il colore del bersaglio indica il dito da usare, lo stesso colore del tasto sull
 
 Sono 15 tappe. Ognuna aggiunge due tasti, da premere con lo stesso dito delle due mani, e ripassa quelli già visti: F J, D K, S L, A Ò, G H, poi la riga alta e quella bassa. Una tappa dura 20 tasti e si supera con almeno l'80% di precisione. Sono tutte sempre aperte, quindi si può saltare avanti o tornare indietro.
 
-Ogni tappa dà da una a tre stelline (80%, 90% e 95% di precisione) e in fondo c'è un amico rimasto solo sul ghiaccio: se la tappa è superata il pinguino lo salva, e da quel momento l'amico compare nel menu e si può scegliere come personaggio al posto del pinguino. Superate tutte e 15 c'è un attestato da stampare con il proprio nome.
+Ogni tappa dà da una a tre stelline (80%, 90% e 95% di precisione) e in fondo c'è un amico rimasto solo sul ghiaccio: se la tappa è superata il pinguino lo salva, e da quel momento l'amico compare nel menu e si può scegliere come personaggio al posto del pinguino (solo nel Razzo c'è sempre l'astronauta). Superate tutte e 15 c'è un attestato da stampare con il proprio nome.
 
 ### Pinguino e Razzo
 
-Ogni 8 bersagli si sale di livello: si va più veloci e si recupera una vita, se ne manca qualcuna.
+Si sceglie che cosa scrivere tra sette esercizi: riga di casa, riga alta, riga bassa, tutte le lettere, parole corte, parole lunghe e parole con l'accento.
+
+Si parte con cinque vite. Ogni 8 bersagli si sale di livello: si va più veloci e si recupera una vita, se ne manca qualcuna.
 
 Ogni tanto un bersaglio arriva dentro una bolla e porta un regalo:
 
@@ -45,7 +46,7 @@ Ogni tanto un bersaglio arriva dentro una bolla e porta un regalo:
 
 Si può giocare finché ci sono vite, oppure fare la **sfida di un minuto**: le vite non contano e i cinque punteggi migliori restano in classifica.
 
-Ci sono quattro difficoltà, ognuna con i propri record:
+Ci sono quattro difficoltà. Ogni esercizio ha i propri record per ciascuna:
 
 | | Bersagli insieme | Volo di una lettera, all'inizio |
 | --- | --- | --- |
@@ -56,17 +57,31 @@ Ci sono quattro difficoltà, ognuna con i propri record:
 
 ### Velocità
 
-Il tempo parte al primo tasto; dopo ogni parola si preme la barra spaziatrice e con `Backspace` si corregge. Come nei test classici, una "parola al minuto" vale cinque battute, spazi compresi, e contano solo le parole scritte giuste. Serve una tastiera vera.
+Il tempo parte al primo tasto; dopo ogni parola si preme la barra spaziatrice e con `Backspace` si corregge. Come nei test classici, una "parola al minuto" vale cinque battute, spazi compresi, e contano solo le parole scritte giuste. I cinque risultati migliori di ogni durata restano in classifica. Serve una tastiera vera.
 
 ### In tutte le modalità
 
 I tasti sbagliati più spesso tornano più volte nelle partite e nelle tappe, finché non si imparano. Record, stelline e classifiche restano nel browser: non vengono inviati da nessuna parte.
 
-`Backspace` lascia andare la parola iniziata, `Esc` mette in pausa. Il mouse non serve: nel menu e nei risultati si sceglie con le frecce, si va avanti con `Invio` e si torna indietro con `Esc`. La tastiera a schermo segue la disposizione italiana.
+`Backspace` lascia andare la parola iniziata, `Esc` mette in pausa. Il mouse non serve: nel menu e nei risultati si sceglie con le frecce, si va avanti con `Invio` e si torna indietro con `Esc`. La tastiera a schermo segue la disposizione italiana. Tastiera, musica e suoni si possono spegnere con i pulsanti in alto a destra.
+
+## Avvio sul proprio computer
+
+Serve [Node.js](https://nodejs.org/) 22.18 o più recente.
+
+```sh
+git clone https://github.com/danielefiungo/gabry-typing.git
+cd gabry-typing
+npm install
+npm run dev      # avvia il gioco su http://localhost:5173
+npm test         # prova le regole del gioco
+npm run build    # crea la versione da pubblicare in dist/
+npm run preview  # mostra la versione creata con build
+```
 
 ## Pubblicazione
 
-A ogni push su `main`, `.github/workflows/pages.yml` prova le regole, crea la versione finale e la pubblica su GitHub Pages. La prima volta va attivato in *Settings → Pages → Source: GitHub Actions*.
+A ogni push su `main`, `.github/workflows/pages.yml` prova le regole, crea la versione finale e la pubblica su GitHub Pages, all'indirizzo https://danielefiungo.github.io/gabry-typing/. La prima volta va attivato in *Settings → Pages → Source: GitHub Actions*.
 
 ## Dove mettere le mani
 
@@ -85,6 +100,7 @@ A ogni push su `main`, `.github/workflows/pages.yml` prova le regole, crea la ve
 | Icone del menu | `src/icons.ts` |
 | Uso senza mouse | `src/nav.ts` |
 | Testi e schermate | `index.html`, `src/copy.ts`, `src/main.ts` |
+| Immagini di questa pagina | `docs/` |
 
 `src/game.ts` non conosce la grafica: produce eventi (`spawn`, `hit`, `catch`, `land`…) che ogni modalità mette in scena a modo suo; `src/drill.ts` fa lo stesso per le tappe. Per aggiungere un altro gioco basta un nuovo `Act` (vedi `src/scene/act.ts`), da registrare in `src/scene/stage.ts` e nel menu.
 
