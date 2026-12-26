@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Un gioco in 3D per imparare a scrivere con dieci dita." />
+    <title>GabryTyping</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231d2650'/><ellipse cx='16' cy='18' rx='10' ry='10' fill='%23fffaf0'/><circle cx='12' cy='15' r='2' fill='%2310142c'/><circle cx='20' cy='15' r='2' fill='%2310142c'/><path d='M12 19h8l-4 5z' fill='%23ff9a2e'/></svg>" />
+  </head>
+  <body data-screen="menu">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+
+    <header id="hud">
+      <div class="tally">
+        <strong id="score">0</strong>
+        <span id="combo"></span>
+      </div>
+      <div class="tools">
+        <span id="level">Livello 1</span>
+        <button type="button" id="toggle-keys">Tastiera</button>
+        <button type="button" id="toggle-music">Musica</button>
+        <button type="button" id="toggle-sound">Suoni</button>
+        <button type="button" id="pause">Pausa</button>
+      </div>
+    </header>
+    <p id="toast" role="status"></p>
+
+    <div id="keyboard"></div>
+
+    <main id="menu" class="slab">
+      <form id="setup">
+        <h1>GabryTyping</h1>
+        <fieldset class="modes">
+          <legend>Gioco</legend>
+          <label><input type="radio" name="mode" value="pinguino" /><span><b>Pinguino</b>Prendi al volo i pesci</span></label>
+          <label><input type="radio" name="mode" value="razzo" /><span><b>Razzo</b>Colpisci i meteoriti</span></label>
+        </fieldset>
+        <div class="lessons">
+          <fieldset id="letters"><legend>Lettere</legend></fieldset>
+          <fieldset id="words"><legend>Parole</legend></fieldset>
+        </div>
+        <fieldset class="difficulties">
+          <legend>Difficoltà</legend>
+          <label><input type="radio" name="difficulty" value="facile" /><span><b>Facile</b>pochi e lenti</span></label>
+          <label><input type="radio" name="difficulty" value="medio" /><span><b>Medio</b>di più e più svelti</span></label>
+          <label><input type="radio" name="difficulty" value="difficile" /><span><b>Difficile</b>tanti e veloci</span></label>
+        </fieldset>
+        <button type="submit" class="go">Gioca</button>
+      </form>
+    </main>
+
+    <a id="credits" href="./licenze.txt">Software libero, licenza GPL</a>
+
+    <section id="paused" class="slab small" role="dialog" aria-labelledby="paused-title">
+      <div>
+        <h2 id="paused-title">In pausa</h2>
+        <p>Premi Esc per tornare a giocare.</p>
+        <button type="button" class="go" id="resume">Riprendi</button>
+        <button type="button" class="plain" id="quit">Termina la partita</button>
+      </div>
+    </section>
+
+    <section id="results" class="slab" role="dialog" aria-labelledby="results-title">
+      <div>
+        <h2 id="results-title"></h2>
+        <p id="results-text"></p>
+        <dl id="results-stats"></dl>
+        <div id="results-hard"></div>
+        <button type="button" class="go" id="again">Gioca ancora</button>
+        <button type="button" class="plain" id="back">Torna al menu</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

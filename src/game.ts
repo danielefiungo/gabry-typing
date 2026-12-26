@@ -1,0 +1,221 @@
+/** Regole del gioco. Niente grafica e niente DOM: qui dentro tutto è testabile. */
+
+export type Difficulty = 'facile' | 'medio' | 'difficile'
+
+interface Rules {
+  /** Secondi di volo di un bersaglio, più quelli concessi per ogni lettera oltre la prima. */
+  flight: number
+  perLetter: number
+  /** Secondi tra un bersaglio e il successivo. */
+  gap: number
+  /** Quanti bersagli insieme: all'inizio e al massimo. */
+  crowd: [start: number, max: number]
+  /** Quanto si accorciano i tempi a ogni livello, e sotto quale limite non scendono. */
+  hurry: number
+  floor: number
+}
+
+export const DIFFICULTIES: Record<Difficulty, Rules> = {
+  facile: { flight: 9.5, perLetter: 0.75, gap: 3, crowd: [2, 3], hurry: 0.96, floor: 0.65 },
+  medio: { flight: 7, perLetter: 0.5, gap: 2.1, crowd: [3, 4], hurry: 0.94, floor: 0.5 },
+  difficile: { flight: 5, perLetter: 0.32, gap: 1.4, crowd: [4, 5], hurry: 0.92, floor: 0.45 },
+}
+
+export const MAX_LIVES = 5
+export const LANES = [-1, -0.5, 0, 0.5, 1]
+const CATCHES_PER_LEVEL = 8
+
+export interface Flyer {
+  id: number
+  text: string
+  /** Quante lettere sono già state battute. */
+  typed: number
+  lane: number
+  /** 0 = appare lontano, 1 = arriva a segno. */
+  t: number
+  flight: number
+}
+
+export type GameEvent =
+  | { type: 'spawn'; flyer: Flyer }
+  | { type: 'hit'; flyer: Flyer; char: string }
+  | { type: 'miss'; expected: string | null; flyer: Flyer | null }
+  | { type: 'catch'; flyer: Flyer; points: number }
+  | { type: 'land'; flyer: Flyer; lives: number }
+  | { type: 'level'; level: number; lifeRegained: boolean }
+  | { type: 'over' }
+
+export interface Stats {
+  hits: number
+  misses: number
+  seconds: number
+  /** Tasto atteso -> numero di errori. */
+  trouble: Map<string, number>
+}
+
+export class Game {
+  flyers: Flyer[] = []
+  target: Flyer | null = null
+  score = 0
+  combo = 0
+  bestCombo = 0
+  caught = 0
+  level = 1
+  lives = MAX_LIVES
+  over = false
+  stats: Stats = { hits: 0, misses: 0, seconds: 0, trouble: new Map() }
+
+  readonly #items: string[]
+  readonly #rules: Rules
+  readonly #random: () => number
+  #nextId = 1
+  #untilSpawn = 0.6
+  #lastText = ''
+
+  constructor(items: string[], difficulty: Difficulty, random: () => number = Math.random) {
+    this.#items = items
+    this.#rules = DIFFICULTIES[difficulty]
+    this.#random = random
+  }
+
+  /** Da 1 in giù: più il livello sale, più i bersagli corrono. */
+  get speedUp(): number {
+    return Math.max(this.#rules.floor, this.#rules.hurry ** (this.level - 1))
+  }
+
+  get maxFlyers(): number {
+    const [start, max] = this.#rules.crowd
+    return Math.min(start + Math.floor((this.level - 1) / 2), max)
+  }
+
+  /** Il bersaglio da guardare adesso: quello agganciato, oppure il più vicino. */
+  get urgent(): Flyer | null {
+    if (this.target) return this.target
+    return this.flyers.reduce<Flyer | null>((a, f) => (!a || f.t > a.t ? f : a), null)
+  }
+
+  get nextKey(): string | null {
+    const f = this.urgent
+    return f ? f.text[f.typed] : null
+  }
+
+  update(dt: number): GameEvent[] {
+    if (this.over) return []
+    const events: GameEvent[] = []
+    this.stats.seconds += dt
+
+    for (const f of [...this.flyers]) {
+      f.t += dt / f.flight
+      if (f.t < 1) continue
+      this.#remove(f)
+      this.combo = 0
+      this.lives--
+      events.push({ type: 'land', flyer: f, lives: this.lives })
+      if (this.lives <= 0) {
+        this.over = true
+        events.push({ type: 'over' })
+        return events
+      }
+    }
+
+    this.#untilSpawn -= dt
+    if (this.flyers.length === 0) this.#untilSpawn = Math.min(this.#untilSpawn, 0.5)
+    if (this.#untilSpawn <= 0 && this.flyers.length < this.maxFlyers) {
+      const flyer = this.#spawn()
+      if (flyer) events.push({ type: 'spawn', flyer })
+      this.#untilSpawn = this.#rules.gap * this.speedUp
+    }
+    return events
+  }
+
+  type(raw: string): GameEvent[] {
+    if (this.over || this.flyers.length === 0) return []
+    const char = raw.toLowerCase()
+
+    const flyer = this.target ?? this.#closestStartingWith(char)
+    if (!flyer || flyer.text[flyer.typed] !== char) {
+      const expected = this.nextKey
+      this.stats.misses++
+      this.combo = 0
+      if (expected) this.stats.trouble.set(expected, (this.stats.trouble.get(expected) ?? 0) + 1)
+      return [{ type: 'miss', expected, flyer: this.target }]
+    }
+
+    this.target = flyer
+    flyer.typed++
+    this.stats.hits++
+    const events: GameEvent[] = [{ type: 'hit', flyer, char }]
+    if (flyer.typed === flyer.text.length) events.push(...this.#catch(flyer))
+    return events
+  }
+
+  /** Lascia andare la parola iniziata e ne permette un'altra. */
+  release(): void {
+    if (!this.target) return
+    this.target.typed = 0
+    this.target = null
+  }
+
+  #catch(flyer: Flyer): GameEvent[] {
+    this.#remove(flyer)
+    this.combo++
+    this.bestCombo = Math.max(this.bestCombo, this.combo)
+    this.caught++
+    const bonus = 1 + Math.min(Math.floor(this.combo / 5), 4)
+    const points = flyer.text.length * 10 * bonus
+    this.score += points
+    const events: GameEvent[] = [{ type: 'catch', flyer, points }]
+
+    if (this.caught % CATCHES_PER_LEVEL === 0) {
+      this.level++
+      const lifeRegained = this.lives < MAX_LIVES
+      if (lifeRegained) this.lives++
+      events.push({ type: 'level', level: this.level, lifeRegained })
+    }
+    return events
+  }
+
+  #closestStartingWith(char: string): Flyer | undefined {
+    return this.flyers.filter((f) => f.text[0] === char).sort((a, b) => b.t - a.t)[0]
+  }
+
+  #spawn(): Flyer | null {
+    // Due bersagli in volo non iniziano mai con la stessa lettera: la scelta resta chiara.
+    const initials = new Set(this.flyers.map((f) => f.text[0]))
+    const free = this.#items.filter((i) => !initials.has(i[0]))
+    if (free.length === 0) return null
+    const fresh = free.filter((i) => i !== this.#lastText)
+    const text = this.#pick(fresh.length ? fresh : free)
+    this.#lastText = text
+
+    const busy = new Set(this.flyers.map((f) => f.lane))
+    const lane = this.#pick(LANES.filter((l) => !busy.has(l)))
+    const flight = (this.#rules.flight + this.#rules.perLetter * (text.length - 1)) * this.speedUp
+    const flyer: Flyer = { id: this.#nextId++, text, typed: 0, lane, t: 0, flight }
+    this.flyers.push(flyer)
+    return flyer
+  }
+
+  #pick<T>(list: T[]): T {
+    return list[Math.min(Math.floor(this.#random() * list.length), list.length - 1)]
+  }
+
+  #remove(flyer: Flyer): void {
+    this.flyers = this.flyers.filter((f) => f !== flyer)
+    if (this.target === flyer) this.target = null
+  }
+}
+
+export function accuracy(s: Stats): number {
+  const total = s.hits + s.misses
+  return total === 0 ? 0 : Math.round((s.hits / total) * 100)
+}
+
+/** Battute giuste al minuto. */
+export function keysPerMinute(s: Stats): number {
+  return s.seconds < 1 ? 0 : Math.round(s.hits / (s.seconds / 60))
+}
+
+export function hardestKeys(s: Stats, max = 4): string[] {
+  return [...s.trouble].sort((a, b) => b[1] - a[1]).slice(0, max).map(([k]) => k)
+}

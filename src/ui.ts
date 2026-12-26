@@ -1,0 +1,157 @@
+import type { Flyer } from './game.ts'
+import { FINGERS, colorFor, fingerFor, rowsFor } from './keyboard.ts'
+import type { Stage } from './scene/stage.ts'
+
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text) node.textContent = text
+  return node
+}
+
+/** Etichette HTML agganciate ai bersagli 3D: il testo resta nitido a ogni distanza. */
+export class Labels {
+  #root = $('labels')
+  #nodes = new Map<number, { node: HTMLElement; typed: number; lift: number }>()
+
+  clear() {
+    this.#root.replaceChildren()
+    this.#nodes.clear()
+  }
+
+  wrong(flyer: Flyer) {
+    const node = this.#nodes.get(flyer.id)?.node
+    if (!node) return
+    node.classList.remove('wrong')
+    void node.offsetWidth // riavvia l'animazione
+    node.classList.add('wrong')
+  }
+
+  update(flyers: Flyer[], target: Flyer | null, stage: Stage) {
+    const alive = new Set(flyers.map((f) => f.id))
+    for (const [id, { node }] of this.#nodes) {
+      if (alive.has(id)) continue
+      node.remove()
+      this.#nodes.delete(id)
+    }
+    // Le più urgenti scelgono per prime il posto; le altre si scansano in verticale.
+    const placed: { x: number; y: number; w: number; h: number }[] = []
+    const queue = [...flyers].sort((a, b) => Number(b === target) - Number(a === target) || b.t - a.t)
+    for (const f of queue) {
+      const spot = stage.spot(f.id)
+      if (!spot) continue
+      let entry = this.#nodes.get(f.id)
+      if (!entry) {
+        entry = { node: el('div', 'label'), typed: -1, lift: 0 }
+        this.#nodes.set(f.id, entry)
+        this.#root.append(entry.node)
+      }
+      const { node } = entry
+      if (entry.typed !== f.typed) {
+        entry.typed = f.typed
+        node.style.setProperty('--finger', colorFor(f.text[f.typed]))
+        const parts = [
+          ['done', f.text.slice(0, f.typed)],
+          ['next', f.text[f.typed]],
+          ['', f.text.slice(f.typed + 1)],
+        ]
+        node.replaceChildren(...parts.filter(([, t]) => t).map(([c, t]) => el('i', c, t)))
+      }
+      const locked = f === target
+      node.classList.toggle('locked', locked)
+      const single = f.text.length === 1
+      const size = (single ? 26 : 21) + spot.near * (single ? 22 : 13) + (locked ? 4 : 0)
+      node.style.fontSize = `${size}px`
+      const w = node.offsetWidth
+      const h = node.offsetHeight
+      const x = Math.min(Math.max(spot.x, w / 2 + 12), innerWidth - w / 2 - 12)
+      const home = Math.max(spot.y, 72 + h)
+      let y = home
+      for (const p of placed) {
+        const apart = Math.abs(p.x - x) >= (p.w + w) / 2 + 8 || y - h - 8 >= p.y || p.y - p.h - 8 >= y
+        if (apart) continue
+        const above = p.y - p.h - 8
+        y = above - h >= 72 ? above : p.y + h + 8
+      }
+      placed.push({ x, y, w, h })
+      entry.lift += (y - home - entry.lift) * 0.2
+      node.style.zIndex = String(Math.round(f.t * 100) + (locked ? 200 : 0))
+      node.style.transform = `translate(${x}px, ${home + entry.lift}px) translate(-50%, -100%)`
+    }
+  }
+}
+
+export class Keyboard {
+  onKey: (char: string) => void = () => {}
+  #root = $('keyboard')
+  #keys = new Map<string, HTMLElement>()
+  #finger = el('p')
+  #next: string | null = null
+
+  /** Accende solo i tasti dell'esercizio. */
+  show(chars: Set<string>) {
+    this.#keys.clear()
+    this.#next = null
+    const rows = rowsFor(chars)
+    // Sfalsamento reale delle file, in larghezze di tasto.
+    const offsets = rows.length === 4 ? [0, 1.5, 1.75, 1.25] : [0.25, 0.5, 0]
+    this.#finger.replaceChildren()
+    this.#root.replaceChildren(
+      this.#finger,
+      ...rows.map((row, i) => {
+        const line = el('div', 'row')
+        line.style.paddingLeft = `calc(var(--u) * ${offsets[i]})`
+        for (const k of row) {
+          const key = el('button', 'key', k)
+          key.type = 'button'
+          key.tabIndex = -1
+          key.style.setProperty('--finger', colorFor(k))
+          key.classList.toggle('off', !chars.has(k))
+          key.classList.toggle('bump', k === 'f' || k === 'j')
+          key.addEventListener('pointerdown', (e) => {
+            e.preventDefault()
+            this.onKey(k)
+          })
+          this.#keys.set(k, key)
+          line.append(key)
+        }
+        return line
+      }),
+    )
+  }
+
+  next(char: string | null) {
+    if (char === this.#next) return
+    if (this.#next) this.#keys.get(this.#next)?.classList.remove('next')
+    this.#next = char
+    this.#finger.replaceChildren()
+    if (!char) return
+    this.#keys.get(char)?.classList.add('next')
+    const finger = FINGERS[fingerFor(char)]
+    const name = el('b', '', finger.name)
+    name.style.setProperty('--finger', finger.color)
+    this.#finger.append(name)
+  }
+
+  press(char: string) {
+    const key = this.#keys.get(char.toLowerCase())
+    if (!key) return
+    key.classList.add('down')
+    setTimeout(() => key.classList.remove('down'), 110)
+  }
+
+  get height() {
+    return this.#root.offsetHeight
+  }
+}
+
+let toastTimer = 0
+export function toast(text: string) {
+  const t = $('toast')
+  t.textContent = text
+  t.classList.add('on')
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => t.classList.remove('on'), 2200)
+}

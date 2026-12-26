@@ -1,0 +1,23 @@
+import type * as THREE from 'three'
+import type { Flyer } from '../game.ts'
+
+export type Shot = 'menu' | 'play' | 'end'
+export type View = { from: [number, number, number]; to: [number, number, number] }
+
+/** Un gioco messo in scena: riceve gli eventi della partita e li trasforma in movimento. */
+export interface Act {
+  readonly scene: THREE.Scene
+  readonly shots: Record<Shot, View>
+  /** Il bersaglio è stato colpito o mangiato davvero, a fine animazione. */
+  onFinish: () => void
+  reset(shot: Shot): void
+  spawn(flyer: Flyer): void
+  hit(flyer: Flyer): void
+  catch(flyer: Flyer): void
+  land(flyer: Flyer): void
+  regrow(): void
+  finale(): void
+  pointer(x: number, y: number): void
+  positionOf(id: number): THREE.Vector3 | null
+  update(dt: number, time: number, urgent: Flyer | null): void
+}

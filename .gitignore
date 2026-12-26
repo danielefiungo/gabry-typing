@@ -1,0 +1,7 @@
+node_modules
+dist
+.DS_Store
+# Strumenti per l'assistente di programmazione, non fanno parte del gioco
+.agents
+.claude
+skills-lock.json
