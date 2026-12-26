@@ -3,12 +3,14 @@ import { DRILL_LENGTH } from '../drill.ts'
 import type { Flyer } from '../game.ts'
 import { colorFor } from '../keyboard.ts'
 import type { Act, Shot, View } from './act.ts'
+import { Castaway, RESCUE_TIME } from './castaway.ts'
 import { FRIENDS, buildFriend } from './friends.ts'
 import { Penguin } from './penguin.ts'
 import { ease, hash, mesh } from './util.ts'
 import { World, seaHeight } from './world.ts'
 
-/** Un sentiero di grandi tasti sul mare: a ogni lettera giusta il pinguino salta su quello dopo. */
+/** Un sentiero di pezzi di ghiaccio sul mare: a ogni lettera giusta il pinguino salta su quello dopo.
+ * In fondo c'è un amico da salvare. */
 
 /** Il pinguino resta fermo a sinistra ed è il sentiero a scorrere, da leggere come una riga di testo. */
 const HOME_X = -3.5
@@ -27,8 +29,18 @@ const seatHeight = (z: number) => Math.max(0, -z - 3) * 0.5
 const FRONT: [number, number] = [2, 2.3]
 const PAD = new THREE.CylinderGeometry(0.85, 0.75, 0.3, 8).translate(0, -0.15, 0)
 
-const CAP = new THREE.CylinderGeometry(1.02, 1.2, 0.34, 4).rotateY(Math.PI / 4).translate(0, -0.17, 0)
-const BASE = new THREE.CylinderGeometry(1.24, 1.42, 0.7, 4).rotateY(Math.PI / 4).translate(0, -0.69, 0)
+/** Quattro sagome irregolari, usate a turno: neve sopra, ghiaccio azzurro sotto. */
+const FLOES = [2, 11, 23, 37].map((seed) => {
+  const outline = Array.from({ length: 9 }, (_, i) => {
+    const a = (i / 9) * Math.PI * 2 + hash(seed + i) * 0.35
+    const r = 0.8 + hash(seed + i + 50) * 0.2
+    return new THREE.Vector2(Math.cos(a) * r * 1.08, Math.sin(a) * r)
+  })
+  const geo = new THREE.ExtrudeGeometry(new THREE.Shape(outline), {
+    depth: 0.6, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.08, bevelOffset: -0.07, bevelSegments: 1,
+  })
+  return geo.rotateX(-Math.PI / 2).translate(0, -0.68, 0)
+})
 
 export class PathAct implements Act {
   readonly scene = new THREE.Scene()
@@ -45,11 +57,16 @@ export class PathAct implements Act {
   #ice = new THREE.MeshStandardMaterial({
     color: '#dff0ff', roughness: 0.4, flatShading: true, emissive: '#2c8fd0', emissiveIntensity: 0.15,
   })
-  /** Tasto su cui sta il pinguino, e punto del sentiero raggiunto dallo scorrimento. */
+  #snow = new THREE.MeshStandardMaterial({ color: '#f2f8ff', roughness: 0.75, flatShading: true })
+  #side = new THREE.MeshStandardMaterial({
+    color: '#8ccdf0', roughness: 0.25, flatShading: true, emissive: '#2c8fd0', emissiveIntensity: 0.22,
+  })
+  /** Pezzo su cui sta il pinguino, e punto del sentiero raggiunto dallo scorrimento. */
   #place = 0
   #scroll = 0
   #party = false
   #nextLeap = 0
+  #castaway: Castaway | null = null
   #friends: { root: THREE.Group; body: THREE.Group; id: number; hop: number; seat: number }[] = []
 
   constructor() {
@@ -65,9 +82,10 @@ export class PathAct implements Act {
     this.#place = this.#scroll = 0
     for (const f of this.#friends) f.root.visible = shot === 'menu'
     this.#party = false
+    if (this.#castaway) this.scene.remove(this.#castaway.root)
+    this.#castaway = null
     this.#penguin.reset(shot === 'play' ? 'play' : 'menu')
-    this.#add(0, '#f4f9ff')
-    if (shot !== 'play') [...'fjdk'].forEach((k, i) => this.#add(i + 1, colorFor(k)))
+    for (let i = 0; i <= (shot === 'play' ? 0 : 4); i++) this.#add(i)
     for (const t of this.#tiles) t.time = 1
   }
 
@@ -89,6 +107,11 @@ export class PathAct implements Act {
     })
   }
 
+  rescue(id: number) {
+    this.#castaway = new Castaway(id, FLOES[id % FLOES.length], [this.#snow, this.#side])
+    this.scene.add(this.#castaway.root)
+  }
+
   pointer(x: number, y: number) {
     this.#penguin.lookAtPointer(x, y)
   }
@@ -98,7 +121,7 @@ export class PathAct implements Act {
   }
 
   spawn(flyer: Flyer) {
-    this.#add(flyer.id, colorFor(flyer.text))
+    this.#add(flyer.id)
   }
 
   hit() {}
@@ -112,9 +135,10 @@ export class PathAct implements Act {
   land() {}
   regrow() {}
 
-  finale() {
-    this.#party = true
-    this.#nextLeap = 0.55
+  finale(won = true) {
+    this.#party = won
+    this.#nextLeap = RESCUE_TIME
+    this.#castaway?.end(won)
   }
 
   update(dt: number, time: number) {
@@ -132,7 +156,7 @@ export class PathAct implements Act {
       t.root.position.set(x, seaHeight(x, z, time) * 0.35 - (1 - rise) ** 3 * 1.8 - sink * 1.5, z)
       t.root.rotation.z = Math.sin(time * 0.9 + t.place) * 0.02
       t.at.copy(t.root.position)
-      t.at.y -= 0.55 // l'etichetta sta appena sopra il tasto
+      t.at.y -= 0.55 // l'etichetta sta appena sopra il ghiaccio
       if (ahead > -2.5) return true
       this.scene.remove(t.root)
       return false
@@ -148,6 +172,15 @@ export class PathAct implements Act {
         this.#world.particles.burst(at, colorFor(k), 5, 4, 0.13)
       }
     }
+    if (this.#castaway) {
+      // Da lontano sta all'orizzonte, sempre in vista; negli ultimi passi entra in fila con il sentiero.
+      const ahead = DRILL_LENGTH + 1 - this.#scroll
+      const far = Math.max(0, ahead - 5)
+      const x = HOME_X + 0.9 + Math.min(ahead, 5) * STEP_X + far * 0.08
+      const z = ahead * STEP_Z - far * 0.9
+      this.#castaway.root.position.set(x, seaHeight(x, z, time) * 0.35, z)
+      this.#castaway.update(dt, time, far)
+    }
     for (const f of this.#friends) {
       const { x, z } = f.root.position
       f.root.position.y = f.seat + seaHeight(x, z, time) * 0.4
@@ -157,17 +190,20 @@ export class PathAct implements Act {
       f.body.position.y = jump * (f.hop ? 0.55 : 0.28)
       f.body.scale.y = f.body.scale.x * (1 + jump * 0.06 + Math.sin(time * 2.5 + f.id) * 0.012)
     }
-    // Guarda sempre avanti, verso il prossimo tasto.
+    // Guarda sempre avanti, verso il prossimo pezzo.
     this.#penguin.watch(FORWARD)
     this.#penguin.update(dt, time)
   }
 
-  #add(place: number, color: string) {
+  #add(place: number) {
     const root = new THREE.Group()
-    root.rotation.y = (hash(place) - 0.5) * 0.12
-    mesh(CAP, new THREE.MeshStandardMaterial({ color, roughness: 0.5, flatShading: true }), root)
-    mesh(BASE, this.#ice, root)
-    if (place === DRILL_LENGTH) root.add(flag())
+    const floe = mesh(FLOES[place % FLOES.length], [this.#snow, this.#side], root)
+    floe.rotation.y = hash(place) * 6
+    if (place === DRILL_LENGTH) {
+      // L'ultimo è più grande: ci devono stare in due.
+      floe.scale.set(1.55, 1, 1.55)
+      floe.position.set(0.65, 0, 0.2)
+    }
     // Fuori vista finché il primo aggiornamento non lo mette al suo posto.
     root.position.set(HOME_X + (place - this.#scroll) * STEP_X, -5, 0)
     this.scene.add(root)
@@ -176,18 +212,3 @@ export class PathAct implements Act {
 }
 
 const FORWARD = new THREE.Vector3(8, 0, 0)
-
-/** La bandierina dell'arrivo, sull'ultimo tasto. */
-function flag() {
-  const root = new THREE.Group()
-  root.position.set(0.55, 0, -0.6)
-  mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 10), new THREE.MeshStandardMaterial({ color: '#fffaf0' }), root, [0, 1.6, 0])
-  const cloth = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1.1, -0.38), new THREE.Vector2(0, -0.76)])
-  mesh(
-    new THREE.ShapeGeometry(cloth),
-    new THREE.MeshStandardMaterial({ color: '#e63b3e', side: THREE.DoubleSide }),
-    root,
-    [0.04, 3.15, 0],
-  )
-  return root
-}

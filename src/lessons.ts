@@ -1,7 +1,8 @@
 export interface Lesson {
   id: string
   title: string
-  hint: string
+  /** Esempio mostrato nel menu, un tasto per lettera. */
+  sample: string
   /** Lettere singole oppure parole: ogni voce è un bersaglio. */
   items: string[]
 }
@@ -36,31 +37,31 @@ export const LESSONS: Lesson[] = [
   {
     id: 'casa',
     title: 'Riga di casa',
-    hint: 'a s d f   j k l ò',
+    sample: 'asdfjklò',
     items: letters('asdfjklò'),
   },
   {
     id: 'alta',
     title: 'Riga alta',
-    hint: 'q w e r t   y u i o p',
+    sample: 'qwertyuiop',
     items: letters('qwertyuiop'),
   },
   {
     id: 'bassa',
     title: 'Riga bassa',
-    hint: 'z x c v b   n m , . -',
+    sample: 'zxcvbnm,.-',
     items: letters('zxcvbnm,.-'),
   },
   {
     id: 'tutte',
     title: 'Tutte le lettere',
-    hint: 'dalla a alla z',
+    sample: 'abcdefxyz',
     items: letters('abcdefghijklmnopqrstuvwxyz'),
   },
   {
     id: 'corte',
     title: 'Parole corte',
-    hint: 'mare, sole, orso',
+    sample: 'mare',
     items: words(`
       mare sole orso neve luna pane gatto cane lupo rana foca nave vela onda isola
       amo ala uva oca ape zio dado erba fiore gelo ghiro bosco casa cielo dente
@@ -72,7 +73,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'lunghe',
     title: 'Parole lunghe',
-    hint: 'pinguino, balena, tempesta',
+    sample: 'pinguino',
     items: words(`
       pinguino balena tempesta gabbiano iceberg merluzzo sciarpa montagna foresta
       castello bicicletta biblioteca cioccolato dinosauro elefante farfalla gelateria
@@ -85,7 +86,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'accenti',
     title: 'Parole con l’accento',
-    hint: 'città, caffè, lunedì',
+    sample: 'città',
     items: words(`
       città caffè lunedì però più virtù tribù papà metà verità novità università
       martedì venerdì giovedì mercoledì così colibrì tassì menù ragù laggiù quaggiù

@@ -6,11 +6,16 @@ import { giftBubble } from './gift.ts'
 import { MeteorModel } from './meteor.ts'
 import { Particles } from './particles.ts'
 import { Rocket } from './rocket.ts'
-import { ease, hash, lerp, mesh, roughen } from './util.ts'
+import { canvasTexture, ease, hash, lerp, mesh, roughen } from './util.ts'
 
 const SHIELD = '#56f0d8'
 const BOLT_TIME = 0.16
 const PLANET_RADIUS = 30
+/** I pianeti lontani attraversano il cielo; usciti da un lato rientrano dall'altro. */
+const SKY_EDGE = 165
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.15 : 1
+
+interface Wanderer { root: THREE.Object3D; globe: THREE.Object3D; x: number; y: number; speed: number; spin: number }
 
 interface Rock { model: MeteorModel; flyer: Flyer; pos: THREE.Vector3; doomed: boolean }
 interface Bolt { mesh: THREE.Mesh; from: THREE.Vector3; rock: Rock; time: number; last: boolean }
@@ -33,6 +38,8 @@ export class SpaceAct implements Act {
   #bolts: Bolt[] = []
   #plates: Plate[] = []
   #planet = new THREE.Group()
+  #wanderers: Wanderer[] = []
+  #moon = new THREE.Group()
   #boltGeo = new THREE.SphereGeometry(0.16, 12, 10).scale(1, 1, 3.4)
 
   constructor() {
@@ -117,7 +124,16 @@ export class SpaceAct implements Act {
   }
 
   update(dt: number, time: number, urgent: Flyer | null) {
-    this.#planet.rotation.x += dt * 0.006
+    // Il pianeta scorre sotto il razzo, come se volasse in avanti.
+    this.#planet.rotation.x += dt * 0.075 * calm
+    this.#moon.rotation.y += dt * 0.45 * calm
+    for (const w of this.#wanderers) {
+      w.x += w.speed * dt * calm
+      if (w.x > SKY_EDGE) w.x -= SKY_EDGE * 2
+      w.root.position.x = w.x
+      w.root.position.y = w.y - (w.x / SKY_EDGE) ** 2 * 10
+      w.globe.rotation.y += w.spin * dt * calm
+    }
     const ahead = new THREE.Vector3()
     for (const r of [...this.#rocks.values(), ...this.#dying]) {
       this.#path(r.flyer, r.flyer.t, r.pos)
@@ -240,12 +256,44 @@ export class SpaceAct implements Act {
       this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: '#fff8e6', size, transparent: true, opacity: 0.9 })))
     }
 
-    // Un gigante gassoso con gli anelli, lontano.
-    const giant = new THREE.Group()
-    giant.position.set(-44, 21, -120)
-    giant.rotation.set(0.62, 0, 0.3)
-    this.scene.add(giant)
-    mesh(new THREE.SphereGeometry(9, 48, 32), new THREE.MeshStandardMaterial({ color: '#ff9f78', roughness: 0.9, emissive: '#b0486a', emissiveIntensity: 0.4 }), giant).castShadow = false
+    this.#buildWanderers()
+  }
+
+  #buildWanderers() {
+    const globe = (radius: number, glow: string, draw: (c: CanvasRenderingContext2D) => void) => {
+      const map = canvasTexture(512, 256, draw)
+      map.wrapS = THREE.RepeatWrapping
+      const m = mesh(
+        new THREE.SphereGeometry(radius, 48, 32),
+        new THREE.MeshStandardMaterial({ map, roughness: 0.9, emissive: glow, emissiveIntensity: 0.35 }),
+        new THREE.Group(),
+      )
+      m.castShadow = false
+      return m
+    }
+    const spots = (c: CanvasRenderingContext2D, color: string, count: number, size: number, seed: number) => {
+      c.fillStyle = color
+      for (let i = 0; i < count; i++) {
+        c.beginPath()
+        c.ellipse(20 + hash(seed + i) * 472, 40 + hash(seed + i + 99) * 176, size * (0.4 + hash(seed + i + 7)), size * (0.3 + hash(seed + i + 7) * 0.7), 0, 0, Math.PI * 2)
+        c.fill()
+      }
+    }
+    const add = (body: THREE.Mesh, x: number, y: number, z: number, tilt: number, speed: number, spin: number) => {
+      const root = body.parent as THREE.Group
+      root.position.set(x, y, z)
+      root.rotation.set(0.5, 0, tilt)
+      this.scene.add(root)
+      this.#wanderers.push({ root, globe: body, x, y, speed, spin })
+      return root
+    }
+
+    // Un gigante gassoso a fasce, con gli anelli e una luna.
+    const giant = add(globe(9, '#b0486a', (c) => {
+      const bands = ['#ff9f78', '#ffb48c', '#f58a6c', '#ffc7a0', '#ff9f78', '#e97b66', '#ffb48c', '#ff9f78']
+      bands.forEach((color, i) => { c.fillStyle = color; c.fillRect(0, i * 32, 512, 33) })
+      spots(c, '#e06a58', 5, 26, 3)
+    }), -52, 14, -120, 0.3, 1.9, 0.18)
     for (const [inner, outer, color, opacity] of [[11.5, 14.5, '#ffd9a8', 0.8], [15.1, 16.8, '#e79ad0', 0.55]] as const) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(inner, outer, 72),
@@ -254,6 +302,25 @@ export class SpaceAct implements Act {
       ring.rotation.x = Math.PI / 2
       giant.add(ring)
     }
+    const moon = globe(1.7, '#4a4a78', (c) => {
+      c.fillStyle = '#d9d6ea'
+      c.fillRect(0, 0, 512, 256)
+      spots(c, '#b3aecd', 16, 26, 60)
+    })
+    moon.position.x = 21
+    this.#moon.add(moon)
+    giant.add(this.#moon)
+
+    add(globe(4.2, '#1c6a7a', (c) => {
+      c.fillStyle = '#5fd0d6'
+      c.fillRect(0, 0, 512, 256)
+      spots(c, '#eafcff', 12, 46, 140)
+    }), 66, 17, -140, -0.4, 1.2, 0.3)
+    add(globe(2.6, '#7a2a4a', (c) => {
+      c.fillStyle = '#f0719a'
+      c.fillRect(0, 0, 512, 256)
+      spots(c, '#c94c7c', 14, 30, 220)
+    }), 14, 5, -95, 0.2, 3.1, 0.5)
   }
 
   #buildPlanet() {

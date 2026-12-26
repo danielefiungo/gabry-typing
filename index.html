@@ -32,7 +32,10 @@
 
     <main id="menu" class="slab">
       <form id="setup">
-        <h1>GabryTyping</h1>
+        <div class="head">
+          <h1>GabryTyping</h1>
+          <p class="hint">Scegli con le frecce<span aria-hidden="true"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></span></p>
+        </div>
         <fieldset class="modes" aria-label="Gioco">
           <label><input type="radio" name="mode" value="pinguino" /><span>Pinguino</span></label>
           <label><input type="radio" name="mode" value="razzo" /><span>Razzo</span></label>
@@ -66,10 +69,10 @@
         <div id="speed-top"></div>
         <fieldset class="difficulties">
           <legend>Difficoltà</legend>
-          <label><input type="radio" name="difficulty" value="facilissimo" /><span><b>Facilissimo</b>con tutta calma</span></label>
-          <label><input type="radio" name="difficulty" value="facile" /><span><b>Facile</b>pochi e lenti</span></label>
-          <label><input type="radio" name="difficulty" value="medio" /><span><b>Medio</b>più svelti</span></label>
-          <label><input type="radio" name="difficulty" value="difficile" /><span><b>Difficile</b>tanti e veloci</span></label>
+          <label><input type="radio" name="difficulty" value="facilissimo" /><span><b>Facilissimo</b></span></label>
+          <label><input type="radio" name="difficulty" value="facile" /><span><b>Facile</b></span></label>
+          <label><input type="radio" name="difficulty" value="medio" /><span><b>Medio</b></span></label>
+          <label><input type="radio" name="difficulty" value="difficile" /><span><b>Difficile</b></span></label>
         </fieldset>
         <button type="submit" class="go">Gioca</button>
       </form>
@@ -80,7 +83,7 @@
     <section id="paused" class="slab small" role="dialog" aria-labelledby="paused-title">
       <div>
         <h2 id="paused-title">In pausa</h2>
-        <p>Premi Esc per tornare a giocare.</p>
+        <p>Premi Invio per tornare a giocare.</p>
         <button type="button" class="go" id="resume">Riprendi</button>
         <button type="button" class="plain" id="quit">Termina la partita</button>
       </div>
@@ -107,7 +110,7 @@
         <h2 id="diploma-title">Attestato</h2>
         <p>consegnato a</p>
         <input id="diploma-name" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Scrivi qui il tuo nome" aria-label="Nome" />
-        <p>che ha completato le 15 tappe del percorso, sa dove stanno tutti i tasti e ha fatto amicizia con tutta la compagnia del pinguino.</p>
+        <p>che ha completato le 15 tappe del percorso, sa dove stanno tutti i tasti e ha salvato tutti gli amici del pinguino.</p>
         <p id="diploma-stars"></p>
         <p id="diploma-date"></p>
       </div>

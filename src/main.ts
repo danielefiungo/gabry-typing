@@ -10,9 +10,11 @@ import { DRILL_ACCURACY, DRILL_LENGTH, Drill, starsFor } from './drill.ts'
 import {
   Game, accuracy, hardestKeys, keysPerMinute, type Difficulty, type GameEvent, type Stats,
 } from './game.ts'
+import { icon, isIcon } from './icons.ts'
 import { colorFor } from './keyboard.ts'
 import { LESSONS, SPEED_WORDS, STEPS } from './lessons.ts'
 import { Music } from './music.ts'
+import { isArrow, moveFocus } from './nav.ts'
 import { learn, load, rank, save, saved, weakKeys, type Saved, type Score } from './save.ts'
 import { FRIENDS } from './scene/friends.ts'
 import { Stage, type Mode } from './scene/stage.ts'
@@ -34,6 +36,7 @@ const form = $<HTMLFormElement>('setup')
 let screen: Screen = 'menu'
 let game: Game | Drill | SpeedTest | null = null
 
+const chosenMode = () => form.querySelector<HTMLInputElement>('[name=mode]:checked')
 const lesson = () => LESSONS.find((l) => l.id === saved.lesson) ?? LESSONS[0]
 const step = () => STEPS.find((s) => s.id === saved.step) ?? STEPS[0]
 const copy = () => COPY[saved.mode === 'razzo' ? 'razzo' : 'pinguino']
@@ -80,6 +83,7 @@ function openMenu() {
   rest()
   renderMenu()
   show('menu')
+  chosenMode()?.focus({ preventScroll: true })
 }
 
 function start() {
@@ -104,6 +108,7 @@ function start() {
   }
   labels.inRow = game instanceof Drill
   stage.reset('play')
+  if (game instanceof Drill) stage.act.rescue?.(STEPS.indexOf(step()))
   renderHud()
   show('play')
   if (game instanceof SpeedTest) text.show(game)
@@ -125,6 +130,9 @@ function resume() {
 
 // --- Risultati ---
 
+/** Solo una tappa può finire senza essere superata. */
+const passed = (g: Game | Drill | SpeedTest) => !(g instanceof Drill) || starsFor(accuracy(g.stats)) > 0
+
 /** Quello che cambia da un gioco all'altro nella schermata dei risultati. */
 interface Outcome {
   title: string
@@ -134,7 +142,7 @@ interface Outcome {
   again: [label: string, action: () => void]
   stars?: number
   repeat?: () => void
-  /** Amico appena sbloccato. */
+  /** Amico appena salvato. */
   friend?: number
   /** Classifica da mostrare, con il posto appena conquistato (-1 se nessuno). */
   board?: { list: Score[]; place: number; unit: string }
@@ -259,7 +267,7 @@ function drillOutcome(d: Drill): Outcome {
   if (!earned) {
     return {
       title: 'Ci sei quasi!',
-      text: `Per superare la tappa serve almeno l’${DRILL_ACCURACY}% di precisione. Vai pure piano: conta usare il dito giusto.`,
+      text: `${FRIENDS[index].name} ti aspetta ancora: per il salvataggio serve almeno l’${DRILL_ACCURACY}% di precisione. Vai pure piano, conta usare il dito giusto.`,
       rows,
       again: ['Riprova la tappa', start],
     }
@@ -269,10 +277,9 @@ function drillOutcome(d: Drill): Outcome {
   saved.stars[current.id] = Math.max(earned, saved.stars[current.id] ?? 0)
   const next = STEPS[index + 1]
   if (next) saved.step = next.id
-  const welcome = isNew ? `Si unisce alla compagnia ${FRIENDS[index].name}! ` : ''
   return {
     title: next ? 'Tappa superata!' : 'Percorso finito!',
-    text: welcome + (next ? `Ora aggiungiamo ${describe(next)}.` : 'Il pinguino ti aspetta con tutte le lettere.'),
+    text: `Il pinguino ha salvato ${FRIENDS[index].name}! ` + (next ? `Ora aggiungiamo ${describe(next)}.` : 'Ora sai dove stanno tutte le lettere.'),
     rows,
     stars: earned,
     friend: isNew ? index : undefined,
@@ -339,8 +346,8 @@ function renderSteps() {
   }
   describeStep()
   $('collected').textContent = starCount()
-    ? `Stelline ${starCount()} su ${STEPS.length * 3}, amici ${passedSteps().length} su ${STEPS.length}.`
-    : 'Ogni tappa superata porta stelline e un nuovo amico.'
+    ? `Stelline ${starCount()} su ${STEPS.length * 3}, amici salvati ${passedSteps().length} su ${STEPS.length}.`
+    : 'In fondo a ogni tappa c’è un amico da salvare.'
   $('open-diploma').hidden = !pathDone()
 }
 
@@ -361,7 +368,17 @@ function renderMenu() {
       const text = el('span')
       const key = recordKey(l.id)
       const best = saved.length === 'minuto' ? saved.top[key]?.[0]?.value : saved.best[key]
-      text.append(el('b', '', l.title), el('small', '', best ? `Record: ${best} punti` : l.hint))
+      const title = el('b', '', l.title)
+      if (best) title.append(el('em', '', `★ ${best}`))
+      const sample = el('small')
+      sample.setAttribute('aria-hidden', 'true')
+      sample.append(...[...l.sample].map((c) => {
+        const cap = el('i', '', c)
+        cap.style.setProperty('--finger', colorFor(c))
+        return cap
+      }))
+      text.append(title, sample)
+      input.setAttribute('aria-label', `${l.title}${best ? `, record ${best} punti` : ''}`)
       label.append(input, text)
       root.append(label)
     }
@@ -372,6 +389,10 @@ function renderMenu() {
     const input = form.querySelector<HTMLInputElement>(`[name=${name}][value="${saved[name]}"]`)
     if (input) input.checked = true
   }
+}
+
+for (const input of form.querySelectorAll<HTMLInputElement>('input[type=radio]')) {
+  if (isIcon(input.value)) input.nextElementSibling!.prepend(icon(input.value))
 }
 
 form.addEventListener('change', (e) => {
@@ -481,15 +502,15 @@ function react(events: GameEvent[]) {
         break
       case 'goal':
         labels.clear()
-        sfx.level()
-        // A tempo scaduto pinguino e razzo salutano; altrove c'è una festa.
+        // A tempo scaduto pinguino e razzo salutano; altrove c'è una festa, se la tappa è superata.
         if (game instanceof Game) stage.reset('menu')
         else {
-          stage.act.finale()
+          stage.act.finale(passed(game))
           stage.setShot('end')
         }
+        if (passed(game)) sfx.level()
         show('ending')
-        setTimeout(() => screen === 'ending' && finish(false), 2200)
+        setTimeout(() => screen === 'ending' && finish(false), game instanceof Drill ? 3200 : 2200)
         break
       case 'over':
         labels.clear()
@@ -530,13 +551,35 @@ for (const gesture of ['pointerdown', 'keydown'] as const) {
 // Safari e gli schermi touch sbloccano l'audio solo a gesto concluso.
 for (const gesture of ['pointerup', 'click'] as const) addEventListener(gesture, wake, { capture: true })
 
+/** Fuori dalla partita: frecce per scegliere, Invio per andare avanti anche se nessun pulsante è attivo. */
+function steer(e: KeyboardEvent, at: 'menu' | 'pause' | 'results' | 'diploma') {
+  const active = document.activeElement
+  const main = at === 'menu' ? chosenMode() : $<HTMLButtonElement>({ pause: 'resume', results: 'again', diploma: 'print' }[at])
+  if (isArrow(e.key)) {
+    const sideways = e.key === 'ArrowLeft' || e.key === 'ArrowRight'
+    if (active === $('diploma-name') && sideways) return
+    e.preventDefault()
+    const panel = $({ menu: 'setup', pause: 'paused', results: 'results', diploma: 'diploma' }[at])
+    moveFocus(e.key, at === 'diploma' ? [panel] : [$('hud'), panel], main)
+  } else if (e.key === 'Enter') {
+    // Tenendo premuto Invio non si saltano le schermate.
+    if (e.repeat) return e.preventDefault()
+    if (active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement) return
+    e.preventDefault()
+    if (at === 'menu') start()
+    else if (active === $('diploma-name')) main?.focus()
+    else main?.click()
+  }
+}
+
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (screen === 'play') pause()
     else if (screen === 'pause') resume()
+    else if (screen === 'results' || screen === 'diploma') openMenu()
     return
   }
-  if (screen === 'menu' && e.key === 'Enter' && document.activeElement === document.body) return start()
+  if (screen !== 'play' && screen !== 'ending' && !e.ctrlKey && !e.metaKey && !e.altKey) return steer(e, screen)
   if (screen !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.key === 'Backspace') {
     e.preventDefault()
@@ -575,7 +618,7 @@ function renderToggles() {
 }
 const onTool = (id: string, action: () => void) =>
   $(id).addEventListener('click', () => {
-    $(id).blur() // così Invio e Spazio non lo ripremono mentre si scrive
+    if (screen === 'play') $(id).blur() // così Invio e Spazio non lo ripremono mentre si scrive
     action()
     save()
     renderToggles()
