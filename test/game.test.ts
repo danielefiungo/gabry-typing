@@ -1,8 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DIFFICULTIES, Game, SWEEP_POINTS, LANES, MAX_LIVES, accuracy, hardestKeys, keysPerMinute } from '../src/game.ts'
+import {
+  DIFFICULTIES, Game, SWEEP_POINTS, LANES, MAX_LIVES, accuracy, exercise, hardestKeys, keysPerMinute,
+} from '../src/game.ts'
+import { LEVELS_PER_PHASE, climb, firstLevel, phaseAt } from '../src/climb.ts'
 import { AHEAD, DRILL_LENGTH, Drill, starsFor } from '../src/drill.ts'
-import { LESSONS, SPEED_WORDS, STEPS } from '../src/lessons.ts'
+import { LESSONS, PHASES, SPEED_WORDS, STEPS } from '../src/lessons.ts'
 import { learn, rank, weakKeys, type Score } from '../src/save.ts'
 import { SpeedTest } from '../src/speed.ts'
 import { SHEETS, frequency } from '../src/music.ts'
@@ -15,7 +18,7 @@ function until(game: Game, n: number) {
 }
 
 test('una parola intera cattura il pesce e dà punti', () => {
-  const g = new Game(['mare'], 'medio')
+  const g = new Game(exercise(['mare'], 'medio'))
   until(g, 1)
   g.type('m'); g.type('a'); g.type('r')
   assert.equal(g.nextKey, 'e')
@@ -27,7 +30,7 @@ test('una parola intera cattura il pesce e dà punti', () => {
 })
 
 test('un errore azzera la serie ma non rompe il ghiaccio né la parola iniziata', () => {
-  const g = new Game(['sole'], 'medio')
+  const g = new Game(exercise(['sole'], 'medio'))
   until(g, 1)
   g.type('s')
   g.combo = 3
@@ -40,7 +43,7 @@ test('un errore azzera la serie ma non rompe il ghiaccio né la parola iniziata'
 
 test('due pesci in volo non iniziano mai con la stessa lettera', () => {
   const items = LESSONS.find((l) => l.id === 'corte')!.items
-  const g = new Game(items, 'difficile')
+  const g = new Game(exercise(items, 'difficile'))
   g.level = 9
   for (let i = 0; i < 4000 && !g.over; i++) {
     g.update(0.05)
@@ -52,7 +55,7 @@ test('due pesci in volo non iniziano mai con la stessa lettera', () => {
 })
 
 test('finito il ghiaccio la partita termina, e un tasto dopo non cambia nulla', () => {
-  const g = new Game(['a', 's', 'd', 'f'], 'difficile')
+  const g = new Game(exercise(['a', 's', 'd', 'f'], 'difficile'))
   const seen: string[] = []
   for (let i = 0; i < 4000 && !g.over; i++) seen.push(...g.update(0.05).map((e) => e.type))
   assert.equal(seen.filter((t) => t === 'land').length, MAX_LIVES)
@@ -62,7 +65,7 @@ test('finito il ghiaccio la partita termina, e un tasto dopo non cambia nulla', 
 })
 
 test('ogni otto pesci si sale di livello e ricresce un pezzo di ghiaccio', () => {
-  const g = new Game(['a', 's', 'd', 'f'], 'medio')
+  const g = new Game(exercise(['a', 's', 'd', 'f'], 'medio'))
   g.lives = 3
   g.nextBonus = 99
   const levels = []
@@ -75,7 +78,7 @@ test('ogni otto pesci si sale di livello e ricresce un pezzo di ghiaccio', () =>
 })
 
 test('Backspace libera la parola iniziata', () => {
-  const g = new Game(['luna'], 'medio')
+  const g = new Game(exercise(['luna'], 'medio'))
   until(g, 1)
   g.type('l')
   g.release()
@@ -106,7 +109,7 @@ test('ogni difficoltà è più veloce e affollata della precedente, a ogni livel
   const order = ['facilissimo', 'facile', 'medio', 'difficile'] as const
   for (const level of [1, 5, 10, 30]) {
     const seen = order.map((d) => {
-      const g = new Game(['mare'], d)
+      const g = new Game(exercise(['mare'], d))
       g.level = level
       until(g, 1)
       return { flight: g.flyers[0].flight, crowd: g.maxFlyers }
@@ -177,7 +180,7 @@ test('una tappa aspetta: non scade, non toglie vite e avanza solo con il tasto g
 
 /** Una partita in cui il primo bersaglio in arrivo porta il regalo voluto. */
 function gifted(bonus: 'vita' | 'lento' | 'doppio' | 'onda', items = ['a', 's', 'd', 'f']) {
-  const g = new Game(items, 'medio')
+  const g = new Game(exercise(items, 'medio'))
   g.nextBonus = 99
   g.level = 5
   until(g, 3)
@@ -216,7 +219,7 @@ test('i bonus: vita, tempo lento, punti doppi e via tutti', () => {
 
 test('i regali arrivano ogni tanto, e la vita solo a chi ne ha persa una', () => {
   for (const lives of [MAX_LIVES, 2]) {
-    const g = new Game(['a', 's', 'd', 'f', 'g'], 'medio')
+    const g = new Game(exercise(['a', 's', 'd', 'f', 'g'], 'medio'))
     let spawns = 0
     const gifts: string[] = []
     while (spawns < 600) {
@@ -230,7 +233,7 @@ test('i regali arrivano ogni tanto, e la vita solo a chi ne ha persa una', () =>
 })
 
 test('la sfida di un minuto finisce a tempo scaduto e non toglie vite', () => {
-  const g = new Game(['a', 's', 'd', 'f'], 'difficile', { seconds: 60 })
+  const g = new Game(exercise(['a', 's', 'd', 'f'], 'difficile'), { seconds: 60 })
   const seen: string[] = []
   let time = 0
   while (!g.over) { seen.push(...names(g.update(0.05))); time += 0.05 }
@@ -249,7 +252,7 @@ test('i tasti sbagliati spesso tornano di più, finché non si imparano', () => 
 
   const items = LESSONS.find((l) => l.id === 'tutte')!.items
   const count = (keys: string[]) => {
-    const g = new Game(items, 'medio', { weak: keys })
+    const g = new Game(exercise(items, 'medio'), { weak: keys })
     let seen = 0
     for (let n = 0; n < 1500;) {
       for (const e of g.update(0.05)) if (e.type === 'spawn') { n++; if (e.flyer.text === 'p') seen++ }
@@ -304,4 +307,60 @@ test('test di velocità: il tempo parte al primo tasto, conta le parole giuste e
 test('le parole del test si scrivono tutte, senza maiuscole né doppioni', () => {
   assert.equal(new Set(SPEED_WORDS).size, SPEED_WORDS.length, SPEED_WORDS.filter((w, i) => SPEED_WORDS.indexOf(w) !== i).join(' '))
   for (const c of new Set(SPEED_WORDS.join(''))) assert.notEqual(fingerFor(c), 'pollice', c)
+})
+
+/** Gioca la scalata scrivendo a ritmo costante e senza errori; dice a che livello finiscono le vite. */
+function climbAt(keysPerMinute: number, phase = 0) {
+  const g = new Game(climb, { level: firstLevel(phase) })
+  let ready = 0
+  while (!g.over && g.level < 200) {
+    g.update(0.05)
+    ready = Math.min(ready + (0.05 * keysPerMinute) / 60, 1)
+    if (ready < 1 || !g.nextKey) continue
+    g.type(g.nextKey)
+    ready = 0
+  }
+  return g.level
+}
+
+test('la scalata non si ferma mai: ogni livello chiede di scrivere più in fretta di quello prima', () => {
+  for (const text of ['f', 'mare', 'straordinariamente']) {
+    for (let level = 1; level < 80; level++) {
+      assert.ok(climb.gap(level + 1, text) < climb.gap(level, text))
+      assert.ok(climb.flight(level + 1, text) < climb.flight(level, text))
+      assert.ok(climb.crowd(level + 1) >= climb.crowd(level))
+    }
+  }
+  assert.ok(climb.crowd(99) <= LANES.length)
+
+  // Battute al minuto richieste in media: passando a una fase nuova non c'è un salto.
+  const asked = (level: number) => {
+    const items = climb.items(level)
+    const sum = (f: (w: string) => number) => items.reduce((n, w) => n + f(w), 0)
+    return (sum((w) => w.length) / sum((w) => climb.gap(level, w))) * 60
+  }
+  for (let level = 1; level < 40; level++) assert.ok(asked(level + 1) / asked(level) < 1.5, `livello ${level + 1}`)
+})
+
+test('chi scrive più in fretta arriva più in alto, ma una fine c’è per tutti', () => {
+  const reached = [30, 80, 160, 320, 640].map((speed) => climbAt(speed))
+  for (let i = 1; i < reached.length; i++) assert.ok(reached[i] > reached[i - 1], reached.join(' '))
+  assert.ok(reached[0] >= 4, `troppo dura per chi comincia: ${reached[0]}`)
+  assert.ok(reached.at(-1)! < 80, `troppo facile: ${reached.at(-1)}`)
+})
+
+test('le fasi della scalata durano tre livelli e si può partire da ognuna', () => {
+  assert.deepEqual([1, 3, 4, 21, 22, 90].map(phaseAt), [0, 0, 1, 6, 7, 7])
+  for (const c of STEPS.at(-1)!.keys) assert.ok(PHASES[2].items.includes(c), `in “Tutti i tasti” manca ${c}`)
+  PHASES.forEach(({ title, items }, i) => {
+    assert.equal(phaseAt(firstLevel(i)), i)
+    assert.equal(firstLevel(i), i * LEVELS_PER_PHASE + 1)
+    assert.equal(new Set(items).size, items.length, `${title}: doppioni`)
+    for (const c of new Set(items.join(''))) assert.notEqual(fingerFor(c), 'pollice', `${title}: ${c}`)
+    // Servono abbastanza iniziali diverse per riempire il cielo.
+    assert.ok(new Set(items.map((w) => w[0])).size > LANES.length, title)
+    const g = new Game(climb, { level: firstLevel(i) })
+    until(g, 1)
+    assert.ok(items.includes(g.flyers[0].text))
+  })
 })

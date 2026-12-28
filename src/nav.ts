@@ -22,7 +22,7 @@ function pick(c: Control) {
 export function moveFocus(key: string, areas: HTMLElement[], first: Control | null) {
   // "Gioca" non serve raggiungerlo: nel menu Invio fa partire da ogni punto.
   const all = areas.flatMap((a) => [...a.querySelectorAll<Control>('input, button:not([type=submit], [tabindex="-1"])')])
-    .filter((c) => c.getClientRects().length > 0)
+    .filter((c) => !c.disabled && c.getClientRects().length > 0)
   const current = all.find((c) => c === document.activeElement)
   if (!current) return first && pick(first)
 

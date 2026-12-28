@@ -96,6 +96,35 @@ export const LESSONS: Lesson[] = [
   },
 ]
 
+/** Le più lunghe di tutte: solo in cima alla scalata. */
+const GIANT_WORDS = words(`
+  arrampicarsi aspirapolvere asciugacapelli bibliotecario caleidoscopio cinematografo contemporaneamente
+  disubbidiente elettrodomestico extraterrestre fantasmagorico frigorifero generosamente grattacielo
+  improvvisamente investigatore lavastoviglie marciapiede meravigliosamente microscopio nascondiglio
+  paleontologo parallelepipedo pipistrello quarantaquattro rinoceronte sottomarino straordinariamente
+  supermercato telecomunicazioni temperamatite zuccheriera
+`)
+
+export interface Phase {
+  title: string
+  /** Che cosa cambia, detto a chi ci arriva giocando. */
+  news: string
+  items: string[]
+}
+const from = (...ids: string[]) => ids.flatMap((id) => LESSONS.find((l) => l.id === id)!.items)
+
+/** La "Scalata": ogni pochi livelli cambia anche quello che si scrive. */
+export const PHASES: Phase[] = [
+  { title: 'Riga di casa', news: '', items: from('casa') },
+  { title: 'Riga alta', news: 'Si aggiunge la riga alta.', items: from('casa', 'alta') },
+  { title: 'Tutti i tasti', news: 'Ora ci sono tutti i tasti.', items: [...from('casa', 'alta', 'bassa'), 'g', 'h'] },
+  { title: 'Parole corte', news: 'Adesso si scrivono parole.', items: from('corte') },
+  { title: 'Accenti', news: 'Arrivano le parole con l’accento.', items: from('accenti', 'corte') },
+  { title: 'Parole lunghe', news: 'Le parole si allungano.', items: from('lunghe') },
+  { title: 'Tutto insieme', news: 'Adesso può arrivare di tutto.', items: from('corte', 'accenti', 'lunghe') },
+  { title: 'Parole giganti', news: 'Arrivano le parole giganti!', items: GIANT_WORDS },
+]
+
 /** Parole comuni per il test di velocità, da scrivere senza maiuscole. */
 export const SPEED_WORDS = words(`
   di che non un per una sono con come ma lo se nel anche bene tutto della questo quando fare molto

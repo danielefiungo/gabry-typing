@@ -22,6 +22,29 @@ export const DIFFICULTIES: Record<Difficulty, Rules> = {
   difficile: { flight: 5, perLetter: 0.32, gap: 1.4, crowd: [4, 5], hurry: 0.92, floor: 0.45 },
 }
 
+/** Che cosa arriva e con che ritmo, livello per livello. */
+export interface Course {
+  items(level: number): string[]
+  /** Quanti bersagli possono stare in volo insieme. */
+  crowd(level: number): number
+  /** Secondi di volo di questo bersaglio. */
+  flight(level: number, text: string): number
+  /** Secondi da questo bersaglio al successivo. */
+  gap(level: number, text: string): number
+}
+
+/** Un esercizio a difficoltà fissa: il contenuto non cambia, a ogni livello si corre un po' di più. */
+export function exercise(items: string[], difficulty: Difficulty): Course {
+  const { flight, perLetter, gap, crowd: [start, max], hurry, floor } = DIFFICULTIES[difficulty]
+  const speedUp = (level: number) => Math.max(floor, hurry ** (level - 1))
+  return {
+    items: () => items,
+    crowd: (level) => Math.min(start + Math.floor((level - 1) / 2), max),
+    flight: (level, text) => (flight + perLetter * (text.length - 1)) * speedUp(level),
+    gap: (level) => gap * speedUp(level),
+  }
+}
+
 export const MAX_LIVES = 5
 export const LANES = [-1, -0.5, 0, 0.5, 1]
 const CATCHES_PER_LEVEL = 8
@@ -38,6 +61,8 @@ export interface GameOptions {
   seconds?: number
   /** Tasti sbagliati spesso, da far tornare più volte. */
   weak?: string[]
+  /** Livello di partenza. */
+  level?: number
   random?: () => number
 }
 
@@ -82,7 +107,7 @@ export class Game {
   combo = 0
   bestCombo = 0
   caught = 0
-  level = 1
+  level: number
   lives = MAX_LIVES
   over = false
   /** Secondi rimasti, nella sfida a tempo. */
@@ -94,31 +119,24 @@ export class Game {
   nextBonus: number
   stats: Stats = { hits: 0, misses: 0, seconds: 0, trouble: new Map() }
 
-  readonly #items: string[]
-  readonly #rules: Rules
+  readonly #course: Course
   readonly #random: () => number
   readonly #weak: string[]
   #nextId = 1
   #untilSpawn = 0.6
   #lastText = ''
 
-  constructor(items: string[], difficulty: Difficulty, { seconds, weak = [], random = Math.random }: GameOptions = {}) {
-    this.#items = items
-    this.#rules = DIFFICULTIES[difficulty]
+  constructor(course: Course, { seconds, weak = [], level = 1, random = Math.random }: GameOptions = {}) {
+    this.#course = course
+    this.level = level
     this.#random = random
     this.#weak = weak
     this.left = seconds ?? null
     this.nextBonus = 5 + Math.floor(random() * 4)
   }
 
-  /** Da 1 in giù: più il livello sale, più i bersagli corrono. */
-  get speedUp(): number {
-    return Math.max(this.#rules.floor, this.#rules.hurry ** (this.level - 1))
-  }
-
   get maxFlyers(): number {
-    const [start, max] = this.#rules.crowd
-    return Math.min(start + Math.floor((this.level - 1) / 2), max)
+    return this.#course.crowd(this.level)
   }
 
   /** Il bersaglio da guardare adesso: quello agganciato, oppure il più vicino. */
@@ -166,8 +184,10 @@ export class Game {
     if (this.flyers.length === 0) this.#untilSpawn = Math.min(this.#untilSpawn, 0.5)
     if (this.#untilSpawn <= 0 && this.flyers.length < this.maxFlyers) {
       const flyer = this.#spawn()
-      if (flyer) events.push({ type: 'spawn', flyer })
-      this.#untilSpawn = this.#rules.gap * this.speedUp
+      if (flyer) {
+        events.push({ type: 'spawn', flyer })
+        this.#untilSpawn = this.#course.gap(this.level, flyer.text)
+      }
     }
     return events
   }
@@ -252,7 +272,7 @@ export class Game {
   #spawn(): Flyer | null {
     // Due bersagli in volo non iniziano mai con la stessa lettera: la scelta resta chiara.
     const initials = new Set(this.flyers.map((f) => f.text[0]))
-    const free = this.#items.filter((i) => !initials.has(i[0]))
+    const free = this.#course.items(this.level).filter((i) => !initials.has(i[0]))
     if (free.length === 0) return null
     const fresh = free.filter((i) => i !== this.#lastText)
     const pool = fresh.length ? fresh : free
@@ -263,7 +283,7 @@ export class Game {
 
     const busy = new Set(this.flyers.map((f) => f.lane))
     const lane = this.#pick(LANES.filter((l) => !busy.has(l)))
-    const flight = (this.#rules.flight + this.#rules.perLetter * (text.length - 1)) * this.speedUp
+    const flight = this.#course.flight(this.level, text)
     const flyer: Flyer = { id: this.#nextId++, text, typed: 0, lane, t: 0, flight, bonus: this.#gift() }
     this.flyers.push(flyer)
     return flyer

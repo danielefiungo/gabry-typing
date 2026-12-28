@@ -6,13 +6,14 @@ import { setAsleep, setMuted, sfx, wake } from './audio.ts'
 import {
   BONUS_TEXT, COPY, DIFFICULTY_NAMES, MODE_INFO, clock, describe, nameOf, stars, today,
 } from './copy.ts'
+import { climb, firstLevel, phaseAt } from './climb.ts'
 import { DRILL_ACCURACY, DRILL_LENGTH, Drill, starsFor } from './drill.ts'
 import {
-  Game, accuracy, hardestKeys, keysPerMinute, type Difficulty, type GameEvent, type Stats,
+  Game, accuracy, exercise, hardestKeys, keysPerMinute, type Difficulty, type GameEvent, type Stats,
 } from './game.ts'
 import { icon, isIcon } from './icons.ts'
 import { colorFor } from './keyboard.ts'
-import { LESSONS, SPEED_WORDS, STEPS } from './lessons.ts'
+import { LESSONS, PHASES, SPEED_WORDS, STEPS } from './lessons.ts'
 import { Music } from './music.ts'
 import { isArrow, moveFocus } from './nav.ts'
 import { learn, load, rank, save, saved, weakKeys, type Saved, type Score } from './save.ts'
@@ -46,6 +47,8 @@ const recordKey = (lessonId = saved.lesson) =>
   saved.mode === 'velocita'
     ? `velocita/${saved.minutes}`
     : `${saved.mode}/${lessonId}/${saved.difficulty}${saved.length === 'minuto' ? '/minuto' : ''}`
+/** Nella scalata la difficoltà cresce da sola: esercizio e difficoltà scelti nel menu non contano. */
+const climbing = () => saved.length === 'scalata'
 const starCount = () => STEPS.reduce((sum, s) => sum + (saved.stars[s.id] ?? 0), 0)
 const passedSteps = () => STEPS.flatMap((s, i) => (saved.stars[s.id] ? [i] : []))
 const pathDone = () => passedSteps().length === STEPS.length
@@ -102,9 +105,13 @@ function start() {
     game = new Drill(keys, fresh, weak)
     keyboard.show(new Set(keys))
     if (step() !== STEPS[0]) hint = `Tasti nuovi: ${describe(step())}.`
+  } else if (climbing()) {
+    game = new Game(climb, { weak, level: firstLevel(saved.phase) })
+    keyboard.show(new Set(PHASES[saved.phase].items.join('')))
+    hint = 'Si parte piano, poi diventa sempre più difficile.'
   } else {
     const { items } = lesson()
-    game = new Game(items, saved.difficulty, { weak, seconds: saved.length === 'minuto' ? 60 : undefined })
+    game = new Game(exercise(items, saved.difficulty), { weak, seconds: saved.length === 'minuto' ? 60 : undefined })
     keyboard.show(new Set(items.join('')))
   }
   labels.inRow = game instanceof Drill
@@ -229,11 +236,24 @@ function gameOutcome(g: Game, lost: boolean): Outcome {
       board: { list, place, unit: 'punti' },
     }
   }
+  if (climbing()) return climbOutcome(g, out)
   if (g.score > (saved.best[recordKey()] ?? 0)) {
     saved.best[recordKey()] = g.score
     out.text += ' Ed è un nuovo record!'
   }
   return out
+}
+
+function climbOutcome(g: Game, out: Outcome): Outcome {
+  const before = saved.climb
+  saved.climb = Math.max(before, g.level)
+  const opened = phaseAt(saved.climb)
+  const text = [
+    `Hai raggiunto il livello ${g.level}` + (before && g.level > before ? ': è il tuo nuovo record!' : '.'),
+    before > g.level && `Il tuo record è il livello ${before}.`,
+    opened > phaseAt(before || 1) && `Ora puoi partire anche da “${PHASES[opened].title}”.`,
+  ].filter(Boolean).join(' ')
+  return { ...out, text, rows: [['punti', g.score], ['livello', g.level], ...timing(g.stats)] }
 }
 
 function speedOutcome(t: SpeedTest): Outcome {
@@ -390,7 +410,29 @@ function describeStep() {
   $('step-info').textContent = `${describe(step())}${step() === STEPS[0] ? '' : ', più i tasti già visti'}.`
 }
 
+function renderClimb() {
+  const open = phaseAt(saved.climb || 1)
+  $('climb-info').textContent = saved.climb
+    ? `Il livello più alto che hai raggiunto è il ${saved.climb}.`
+    : 'Si parte piano e diventa sempre più difficile. Fin dove arrivi?'
+  $('phases').querySelectorAll('label').forEach((l) => l.remove())
+  $('phases').append(...PHASES.map(({ title }, i) => {
+    const label = el('label')
+    const input = el('input')
+    const locked = i > open
+    Object.assign(input, { type: 'radio', name: 'phase', value: String(i), checked: i === saved.phase, disabled: locked })
+    input.setAttribute('aria-label', `${title}, dal livello ${firstLevel(i)}${locked ? ', da sbloccare' : ''}`)
+    const text = el('span')
+    text.append(el('b', '', title), el('small', '', `dal livello ${firstLevel(i)}`))
+    if (locked) text.append(icon('lucchetto'))
+    label.append(input, text)
+    return label
+  }))
+}
+
 function renderMenu() {
+  document.body.dataset.length = saved.length
+  renderClimb()
   $('mode-info').textContent = MODE_INFO[saved.mode]
   renderHero()
   renderSteps()
@@ -440,9 +482,10 @@ form.addEventListener('change', (e) => {
   saved.difficulty = data.get('difficulty') as Difficulty
   saved.length = data.get('length') as Saved['length']
   saved.minutes = Number(data.get('minutes'))
+  saved.phase = Number(data.get('phase'))
   save()
   if (input.name === 'step') describeStep()
-  else if (input.name !== 'lesson') {
+  else if (input.name !== 'lesson' && input.name !== 'phase') {
     renderMenu()
     form.querySelector<HTMLInputElement>(`[name=${input.name}]:checked`)?.focus()
   }
@@ -463,7 +506,7 @@ function renderHud() {
   } else if (game instanceof SpeedTest) {
     $('level').textContent = ''
   } else {
-    $('level').replaceChildren(el('span', '', `${DIFFICULTY_NAMES[saved.difficulty]}, `), `livello ${game.level}`)
+    $('level').replaceChildren(el('span', '', `${climbing() ? PHASES[phaseAt(game.level)].title : DIFFICULTY_NAMES[saved.difficulty]}, `), `livello ${game.level}`)
     music.level = game.level
   }
   renderClocks()
@@ -529,7 +572,12 @@ function react(events: GameEvent[]) {
       case 'level':
         sfx.level()
         if (e.lifeRegained) stage.act.regrow()
-        toast(`Livello ${e.level}! ${e.lifeRegained ? copy().level : 'Ora si va più veloci.'}`)
+        if (climbing() && phaseAt(e.level) !== phaseAt(e.level - 1)) {
+          const { news, items } = PHASES[phaseAt(e.level)]
+          keyboard.show(new Set(items.join('')))
+          layout() // la riga dei numeri compare solo quando serve
+          toast(`Livello ${e.level}! ${news}`, 3500)
+        } else toast(`Livello ${e.level}! ${e.lifeRegained ? copy().level : 'Ora si va più veloci.'}`)
         break
       case 'bonus':
         sfx.bonus()

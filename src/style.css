@@ -66,13 +66,28 @@ legend { font-weight: 700; padding: 0; margin-bottom: 0.35rem; }
 /* Ogni modalità mostra solo le proprie scelte. */
 [data-mode='tastiera'] :is(.lessons, .difficulties, .lengths),
 [data-mode='velocita'] :is(.lessons, .difficulties, .lengths:not(#minutes)),
+[data-length='scalata'] :is(.lessons, .difficulties),
+body:is([data-mode='tastiera'], [data-mode='velocita'], :not([data-length='scalata'])) #climb,
 body:not([data-mode='tastiera']) #steps,
 body:not([data-mode='velocita']) :is(#minutes, #speed-top) { display: none; }
 .difficulties { grid-template-columns: repeat(4, 1fr); }
 .lessons { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; margin-bottom: 0.8rem; }
 .lengths { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.5rem; margin-bottom: 0.8rem; }
-.lengths span { display: flex; align-items: center; justify-content: center; gap: 0.5rem; height: 100%; padding: 0.3rem; border: 2px solid var(--ice-line); text-align: center; }
+.lengths span { display: flex; align-items: center; justify-content: center; gap: 0.4rem; height: 100%; padding: 0.2rem 0.3rem; border: 2px solid var(--ice-line); line-height: 1.15; text-align: center; }
 .lengths :checked + span { background: #ffd9a8; border-color: #ffd9a8; }
+
+/* Scalata: le fasi in ordine, chiuse finché non ci si arriva. */
+#climb-info { margin-bottom: 0.6rem; }
+#phases { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; margin-bottom: 1.1rem; }
+#phases span { position: relative; padding: 0.35rem 0.8rem; border: 2px solid var(--ice-line); line-height: 1.25; }
+#phases b, #phases small { display: block; }
+#phases small { color: var(--ink-soft); font-size: 0.85rem; }
+#phases label:hover :enabled + span { background: #e4eefa; }
+#phases :checked + span, #phases label:hover :checked + span { background: #ffd9a8; border-color: #ffd9a8; }
+#phases :checked + span small { color: #5c4a3a; }
+#phases :disabled { cursor: default; }
+#phases :disabled + span { background: #e6eef8; color: var(--ink-soft); }
+#phases .icon { position: absolute; right: 0.7rem; top: 50%; translate: 0 -50%; width: 1.4rem; height: 1.4rem; }
 
 label { position: relative; display: block; cursor: pointer; }
 label input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }

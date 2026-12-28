@@ -31,9 +31,39 @@ Ogni tappa dà da una a tre stelline (80%, 90% e 95% di precisione) e in fondo c
 
 ### Pinguino e Razzo
 
-Si sceglie che cosa scrivere tra sette esercizi: riga di casa, riga alta, riga bassa, tutte le lettere, parole corte, parole lunghe e parole con l'accento.
+Ci sono tre tipi di partita: la scalata, l'esercizio finché ci sono vite e la sfida di un minuto. Si parte con cinque vite. Ogni 8 bersagli si sale di livello: si va più veloci e si recupera una vita, se ne manca qualcuna.
 
-Si parte con cinque vite. Ogni 8 bersagli si sale di livello: si va più veloci e si recupera una vita, se ne manca qualcuna.
+#### Scalata
+
+Parte piano e diventa sempre più difficile, senza un livello massimo: a ogni livello c'è il 6% di tempo in meno, in volo ci sono sempre più bersagli (da 2 a 5) e ogni tre livelli cambia anche quello che si scrive.
+
+| Dal livello | Si scrive |
+| --- | --- |
+| 1 | riga di casa |
+| 4 | anche la riga alta |
+| 7 | tutti i tasti |
+| 10 | parole corte |
+| 13 | anche parole con l'accento |
+| 16 | parole lunghe |
+| 19 | tutte le parole insieme |
+| 22 | parole giganti, come "straordinariamente" |
+
+Il gioco ricorda il livello più alto, uno solo per Pinguino e Razzo, e si può ripartire da ogni fase già raggiunta.
+
+#### Esercizi e sfida di un minuto
+
+Per allenarsi su una cosa precisa si sceglie che cosa scrivere tra sette esercizi: riga di casa, riga alta, riga bassa, tutte le lettere, parole corte, parole lunghe e parole con l'accento. Si gioca finché ci sono vite, oppure per un minuto: nella **sfida di un minuto** le vite non contano e i cinque punteggi migliori restano in classifica.
+
+Qui la difficoltà si sceglie, tra quattro. Ogni esercizio ha i propri record per ciascuna:
+
+| | Bersagli insieme | Volo di una lettera, all'inizio |
+| --- | --- | --- |
+| Facilissimo | da 1 a 2 | 13 secondi |
+| Facile | da 2 a 3 | 9,5 secondi |
+| Medio | da 3 a 4 | 7 secondi |
+| Difficile | da 4 a 5 | 5 secondi |
+
+#### Regali
 
 Ogni tanto un bersaglio arriva dentro una bolla e porta un regalo:
 
@@ -43,17 +73,6 @@ Ogni tanto un bersaglio arriva dentro una bolla e porta un regalo:
 | ½ | tempo lento per 8 secondi |
 | ×2 | punti doppi per 10 secondi |
 | ✦ | colpisce tutti i bersagli in volo e dà 50 punti |
-
-Si può giocare finché ci sono vite, oppure fare la **sfida di un minuto**: le vite non contano e i cinque punteggi migliori restano in classifica.
-
-Ci sono quattro difficoltà. Ogni esercizio ha i propri record per ciascuna:
-
-| | Bersagli insieme | Volo di una lettera, all'inizio |
-| --- | --- | --- |
-| Facilissimo | da 1 a 2 | 13 secondi |
-| Facile | da 2 a 3 | 9,5 secondi |
-| Medio | da 3 a 4 | 7 secondi |
-| Difficile | da 4 a 5 | 5 secondi |
 
 ### Velocità
 
@@ -89,6 +108,7 @@ A ogni push su `main`, `.github/workflows/pages.yml` prova le regole, crea la ve
 | --- | --- |
 | Tappe, parole ed esercizi | `src/lessons.ts` |
 | Difficoltà, punti, vite, livelli | `src/game.ts` |
+| Scalata: ritmo e durata delle fasi | `src/climb.ts` |
 | Regole delle tappe e del test di velocità | `src/drill.ts`, `src/speed.ts` |
 | Record, stelline, tasti da ripassare | `src/save.ts` |
 | Amici da salvare | `src/scene/friends.ts`, `src/scene/castaway.ts` |

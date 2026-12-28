@@ -10,8 +10,11 @@ export interface Saved {
   mode: Mode
   lesson: string
   difficulty: Difficulty
-  /** Partita finché ci sono vite, oppure sfida di un minuto. */
-  length: 'libera' | 'minuto'
+  /** Scalata a difficoltà crescente, esercizio finché ci sono vite, oppure sfida di un minuto. */
+  length: 'scalata' | 'libera' | 'minuto'
+  /** Scalata: livello più alto raggiunto e fase da cui partire. */
+  climb: number
+  phase: number
   /** Durata del test di velocità. */
   minutes: number
   best: Record<string, number>
@@ -32,7 +35,7 @@ export interface Saved {
 
 const STORE = 'gabrytyping'
 export const saved: Saved = {
-  mode: 'pinguino', lesson: LESSONS[0].id, difficulty: 'facile', length: 'libera', minutes: 1, best: {}, top: {},
+  mode: 'pinguino', lesson: LESSONS[0].id, difficulty: 'facile', length: 'scalata', climb: 0, phase: 0, minutes: 1, best: {}, top: {},
   step: STEPS[0].id, stars: {}, weak: {}, name: '', hero: 'pinguino',
   muted: false, music: true, keys: true,
 }
