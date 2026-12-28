@@ -11,10 +11,14 @@ export function seaHeight(x: number, z: number, t: number) {
   return Math.sin(x * 0.42 + t * 0.9) * 0.13 + Math.sin(z * 0.55 - t * 1.1) * 0.12 + Math.sin((x + z) * 0.9 + t * 1.6) * 0.05
 }
 
+/** La stessa onda di `seaHeight`, calcolata dalla scheda grafica: le due formule vanno cambiate insieme. */
+const WAVE = `transformed.y += sin(position.x * 0.42 + uTime * 0.9) * 0.13 + sin(position.z * 0.55 - uTime * 1.1) * 0.12
+  + sin((position.x + position.z) * 0.9 + uTime * 1.6) * 0.05;`
+
 export const SEA_LEVEL = -0.42
 
 export class World {
-  #sea: THREE.Mesh
+  #waveTime = { value: 0 }
   #bergs: THREE.Mesh[] = []
   #snow: THREE.Points
   readonly particles: Particles
@@ -73,14 +77,17 @@ export class World {
     const seaGeo = new THREE.PlaneGeometry(220, 150, 100, 80)
     seaGeo.rotateX(-Math.PI / 2)
     seaGeo.translate(0, 0, -52)
-    this.#sea = new THREE.Mesh(
-      seaGeo,
-      new THREE.MeshStandardMaterial({ color: '#2f74ae', roughness: 0.34, metalness: 0.08, flatShading: true }),
-    )
-    this.#sea.position.y = SEA_LEVEL
-    this.#sea.receiveShadow = true
-    this.#sea.frustumCulled = false
-    scene.add(this.#sea)
+    const water = new THREE.MeshStandardMaterial({ color: '#2f74ae', roughness: 0.34, metalness: 0.08, flatShading: true })
+    water.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.#waveTime
+      shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WAVE}`)
+    }
+    const sea = new THREE.Mesh(seaGeo, water)
+    sea.position.y = SEA_LEVEL
+    sea.receiveShadow = true
+    sea.frustumCulled = false
+    scene.add(sea)
 
     const ice = new THREE.MeshStandardMaterial({ color: '#e4f0ff', roughness: 0.6, flatShading: true, emissive: '#5b8fd0', emissiveIntensity: 0.16 })
     // x, z, larghezza, altezza
@@ -115,9 +122,7 @@ export class World {
   }
 
   update(dt: number, time: number) {
-    const p = this.#sea.geometry.attributes.position
-    for (let i = 0; i < p.count; i++) p.setY(i, seaHeight(p.getX(i), p.getZ(i), time))
-    p.needsUpdate = true
+    this.#waveTime.value = time
 
     this.#bergs.forEach((b, i) => {
       b.position.y = SEA_LEVEL + Math.sin(time * 0.5 + i) * 0.1

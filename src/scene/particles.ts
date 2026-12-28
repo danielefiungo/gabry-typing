@@ -17,6 +17,7 @@ export class Particles {
       : new THREE.MeshStandardMaterial({ roughness: 0.3, flatShading: true })
     this.#mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat, COUNT)
     this.#mesh.frustumCulled = false
+    this.#mesh.visible = false
     const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
     const c = new THREE.Color('#fff')
     for (let i = 0; i < COUNT; i++) {
@@ -45,9 +46,13 @@ export class Particles {
       this.#mesh.setColorAt(slot, c)
     }
     this.#mesh.instanceColor!.needsUpdate = true
+    this.#mesh.visible = true
   }
 
   update(dt: number) {
+    // Senza particelle in volo non c'è niente da calcolare né da disegnare.
+    if (!this.#mesh.visible) return
+    this.#mesh.visible = this.#list.some((q) => q.life > 0)
     const m = new THREE.Matrix4()
     const rot = new THREE.Quaternion()
     const euler = new THREE.Euler()

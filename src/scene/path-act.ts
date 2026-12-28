@@ -67,6 +67,9 @@ export class PathAct implements Act {
   #nextLeap = 0
   #castaway: Castaway | null = null
   #who: Who = null
+  /** Figure già costruite, da riusare: rifarle ogni volta lascerebbe le vecchie in memoria. */
+  #seated = new Map<Who, THREE.Group>()
+  #stranded = new Map<Who, THREE.Group>()
   #friends: { root: THREE.Group; body: THREE.Group; id: number; hop: number; seat: number }[] = []
 
   constructor() {
@@ -98,7 +101,7 @@ export class PathAct implements Act {
       root.position.set(HOME_X + x, 0, z)
       const seat = seatHeight(z)
       mesh(PAD, this.#ice, root).scale.y = 1 + seat * 4
-      const body = figure(this.#standIn(id))
+      const body = this.#figure(this.#seated, id)
       body.scale.setScalar(isNew ? 1.15 : 1.25)
       body.rotation.y = -x * 0.04
       root.add(body)
@@ -108,7 +111,7 @@ export class PathAct implements Act {
   }
 
   rescue(id: number) {
-    this.#castaway = new Castaway(this.#standIn(id), FLOES[id % FLOES.length], [this.#snow, this.#side])
+    this.#castaway = new Castaway(this.#figure(this.#stranded, id), FLOES[id % FLOES.length], [this.#snow, this.#side])
     this.scene.add(this.#castaway.root)
   }
 
@@ -203,6 +206,13 @@ export class PathAct implements Act {
   /** Se un amico sta giocando, al suo posto c'è il pinguino. */
   #standIn(id: number): Who {
     return id === this.#who ? null : id
+  }
+
+  #figure(built: Map<Who, THREE.Group>, id: number) {
+    const who = this.#standIn(id)
+    let body = built.get(who)
+    if (!body) built.set(who, (body = figure(who)))
+    return body
   }
 
   #add(place: number) {

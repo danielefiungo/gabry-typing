@@ -732,6 +732,7 @@ document.addEventListener('visibilitychange', () => {
 })
 addEventListener('resize', () => {
   layout()
+  stale = true
   text.scroll()
 })
 addEventListener('pointermove', (e) => {
@@ -774,7 +775,15 @@ $('back').addEventListener('click', openMenu)
 // --- Via ---
 
 let last = performance.now()
+/** Millisecondi minimi fra due disegni. Gli schermi a 120 Hz scendono a 60, quelli fino a 100 Hz restano come sono;
+ * in pausa bastano 30 fotogrammi al secondo. */
+const pace = () => (screen === 'pause' ? 30 : 10)
+/** Il canvas è stato svuotato: il prossimo fotogramma non si può saltare. */
+let stale = false
 function frame(now: number) {
+  requestAnimationFrame(frame)
+  if (!stale && now - last < pace()) return
+  stale = false
   const dt = Math.min((now - last) / 1000, 0.05)
   last = now
   if (screen === 'play' && game) {
@@ -789,7 +798,6 @@ function frame(now: number) {
     keyboard.next(playing.nextKey)
     keyboard.update(dt)
   }
-  requestAnimationFrame(frame)
 }
 
 stage.setHero(hero())

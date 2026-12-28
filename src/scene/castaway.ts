@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { figure, type Who } from './hero.ts'
 import { canvasTexture, clamp, ease, mesh } from './util.ts'
 
 /** L'amico rimasto solo sul suo pezzo di ghiaccio, in fondo alla tappa: il pinguino arriva e lo salva. */
@@ -42,11 +41,13 @@ export class Castaway {
   #state: 'aspetta' | 'salvo' | 'resta' = 'aspetta'
   #time = 0
 
-  constructor(who: Who, geo: THREE.BufferGeometry, ice: THREE.Material[]) {
+  constructor(body: THREE.Group, geo: THREE.BufferGeometry, ice: THREE.Material[]) {
     this.#floe = mesh(geo, ice, this.root)
     this.#floe.scale.set(0.95, 1, 0.95)
-    this.#body = figure(who)
-    this.#body.scale.setScalar(1.15)
+    this.#body = body
+    body.position.set(0, 0, 0)
+    body.rotation.set(0, 0, 0)
+    body.scale.setScalar(1.15)
     this.root.add(this.#body, this.#bubble)
   }
 

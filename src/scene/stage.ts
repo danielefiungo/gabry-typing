@@ -71,6 +71,8 @@ export class Stage {
   resize() {
     const w = innerWidth
     const h = innerHeight
+    // Ridimensionare svuota il canvas e lo rialloca: si fa solo se la finestra è cambiata davvero.
+    if (w === this.#size.w && h === this.#size.h) return
     this.#size = { w, h }
     this.#renderer.setSize(w, h, false)
     this.#camera.aspect = w / h
