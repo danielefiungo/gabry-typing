@@ -1,15 +1,15 @@
 import '@fontsource/bagel-fat-one/latin-400.css'
-import '@fontsource/atkinson-hyperlegible/latin-400.css'
-import '@fontsource/atkinson-hyperlegible/latin-700.css'
+import '@fontsource/nunito/latin-400.css'
+import '@fontsource/nunito/latin-700.css'
 import './style.css'
 import { setAsleep, setMuted, sfx, wake } from './audio.ts'
 import {
-  BONUS_TEXT, COPY, DIFFICULTY_NAMES, MODE_INFO, clock, describe, nameOf, stars, today,
+  BONUS_TEXT, COPY, DIFFICULTY_NAMES, MODE_INFO, clock, describe, goalText, missedText, nameOf, stars, today,
 } from './copy.ts'
 import { climb, firstLevel, phaseAt } from './climb.ts'
 import { DRILL_ACCURACY, DRILL_LENGTH, Drill, starsFor } from './drill.ts'
 import {
-  Game, accuracy, exercise, hardestKeys, keysPerMinute, type Difficulty, type GameEvent, type Stats,
+  CATCHES_PER_LEVEL, Game, accuracy, exercise, hardestKeys, keysPerMinute, type Difficulty, type GameEvent, type Stats,
 } from './game.ts'
 import { icon, isIcon } from './icons.ts'
 import { colorFor } from './keyboard.ts'
@@ -22,7 +22,7 @@ import type { Who } from './scene/hero.ts'
 import { Stage, type Mode } from './scene/stage.ts'
 import { SpeedTest } from './speed.ts'
 import { TypingText } from './typing-text.ts'
-import { $, Keyboard, Labels, el, toast } from './ui.ts'
+import { $, Keyboard, Labels, announce, el, hush, toast } from './ui.ts'
 
 type Screen = 'menu' | 'play' | 'pause' | 'ending' | 'results' | 'diploma'
 
@@ -69,6 +69,9 @@ function layout() {
   const panel = screen === 'menu' ? $('menu') : screen === 'results' ? $('results') : null
   const wide = innerWidth > 900
   document.body.style.setProperty('--keys', `${keyboard.height}px`)
+  // Su schermi stretti il riquadro del livello sta in alto, sopra i bersagli.
+  const card = $('goal').getBoundingClientRect()
+  labels.top = card.height && card.top < innerHeight / 3 ? card.bottom + 8 : 72
   stage.setInset(
     panel && wide ? panel.getBoundingClientRect().right : 0,
     screen === 'play' || screen === 'pause' ? keyboard.height : 0,
@@ -108,7 +111,6 @@ function start() {
   } else if (climbing()) {
     game = new Game(climb, { weak, level: firstLevel(saved.phase) })
     keyboard.show(new Set(PHASES[saved.phase].items.join('')))
-    hint = 'Si parte piano, poi diventa sempre più difficile.'
   } else {
     const { items } = lesson()
     game = new Game(exercise(items, saved.difficulty), { weak, seconds: saved.length === 'minuto' ? 60 : undefined })
@@ -117,9 +119,11 @@ function start() {
   labels.inRow = game instanceof Drill
   stage.reset('play')
   if (game instanceof Drill) stage.act.rescue?.(STEPS.indexOf(step()))
+  hush()
   renderHud()
   show('play')
   if (game instanceof SpeedTest) text.show(game)
+  if (game instanceof Game && game.goal) announce(`Livello ${game.level}`, [`${levelName(game)}.`, goalText(game.goal)])
   toast(hint, 4500)
 }
 
@@ -497,19 +501,55 @@ form.addEventListener('submit', (e) => {
 
 // --- Partita ---
 
+/** Che cosa si scrive in questo livello. */
+const levelName = (g: Game) =>
+  climbing() ? PHASES[phaseAt(g.level)].title : `${lesson().title}, ${DIFFICULTY_NAMES[saved.difficulty].toLowerCase()}`
+
 function renderHud() {
   if (!game) return
+  $('goal').hidden = !(game instanceof Game)
   if (game instanceof Drill) {
     $('score').textContent = `${game.caught} di ${DRILL_LENGTH}`
     $('combo').textContent = game.combo >= 3 ? `${game.combo} di fila` : ''
     $('level').textContent = `Tappa ${STEPS.indexOf(step()) + 1}`
-  } else if (game instanceof SpeedTest) {
-    $('level').textContent = ''
   } else {
-    $('level').replaceChildren(el('span', '', `${climbing() ? PHASES[phaseAt(game.level)].title : DIFFICULTY_NAMES[saved.difficulty]}, `), `livello ${game.level}`)
-    music.level = game.level
+    $('level').textContent = ''
+    if (game instanceof Game) {
+      music.level = game.level
+      renderLevel(game)
+    }
   }
   renderClocks()
+}
+
+function renderLevel(g: Game) {
+  const { caught } = g.wave
+  put('goal-level', `Livello ${g.level}`)
+  put('goal-name', levelName(g))
+  put('goal-left', `${copy().toGo(CATCHES_PER_LEVEL - caught)} al livello ${g.level + 1}`)
+  if ($('goal-pips').dataset.caught !== String(caught)) {
+    $('goal-pips').dataset.caught = String(caught)
+    $('goal-pips').replaceChildren(...Array.from({ length: CATCHES_PER_LEVEL }, (_, i) => el('i', i < caught ? 'on' : '')))
+  }
+}
+
+/** Precisione e velocità del livello in corso, accanto a quelle che servono per passarlo. */
+function renderNeeds(g: Game) {
+  $('goal-needs').hidden = !g.goal
+  if (!g.goal) return
+  const need = (id: string, now: number, least: number, unit: string, known: boolean) => {
+    const row = $(id)
+    const [value, small] = [row.querySelector('b')!, row.querySelector('small')!]
+    const shown = known ? `${now}${unit}` : '–'
+    if (value.textContent !== shown) value.textContent = shown
+    if (small.textContent !== `serve ${least}${unit}`) small.textContent = `serve ${least}${unit}`
+    row.classList.toggle('ok', known && now >= least)
+    row.classList.toggle('low', known && now < least)
+  }
+  const { hits, misses } = g.wave
+  need('need-accuracy', accuracy(g.wave), g.goal.accuracy, '%', hits + misses > 0)
+  // Con un tasto o due la media salta troppo.
+  need('need-speed', keysPerMinute(g.wave), g.goal.speed, '', hits > 2)
 }
 
 /** I numeri che cambiano da soli con il passare del tempo. */
@@ -520,6 +560,7 @@ function renderClocks() {
     // Nei primi secondi la media salta troppo per dire qualcosa.
     put('combo', game.stats.seconds > 4 ? `${game.wordsPerMinute} parole al minuto` : '')
   } else if (game instanceof Game) {
+    renderNeeds(game)
     const streak = game.combo >= 3 ? `${game.combo} di fila` : ''
     // Nella sfida di un minuto in grande c'è il tempo, e i punti stanno accanto.
     put('score', game.left === null ? String(game.score) : clock(game.left))
@@ -540,6 +581,7 @@ function react(events: GameEvent[]) {
   for (const e of events) {
     switch (e.type) {
       case 'spawn':
+        hush()
         stage.act.spawn(e.flyer)
         break
       case 'hit':
@@ -572,12 +614,20 @@ function react(events: GameEvent[]) {
       case 'level':
         sfx.level()
         if (e.lifeRegained) stage.act.regrow()
-        if (climbing() && phaseAt(e.level) !== phaseAt(e.level - 1)) {
-          const { news, items } = PHASES[phaseAt(e.level)]
-          keyboard.show(new Set(items.join('')))
-          layout() // la riga dei numeri compare solo quando serve
-          toast(`Livello ${e.level}! ${news}`, 3500)
-        } else toast(`Livello ${e.level}! ${e.lifeRegained ? copy().level : 'Ora si va più veloci.'}`)
+        if (game instanceof Game && game.goal) {
+          let news = 'Ora si va più veloci.'
+          if (climbing() && phaseAt(e.level) !== phaseAt(e.level - 1)) {
+            const phase = PHASES[phaseAt(e.level)]
+            news = phase.news
+            keyboard.show(new Set(phase.items.join('')))
+            layout() // la riga dei numeri compare solo quando serve
+          }
+          announce(`Livello ${e.level}`, [e.lifeRegained ? `${news} ${copy().level}` : news, goalText(game.goal)])
+        } else toast(`Livello ${e.level}! Ora si va più veloci.`)
+        break
+      case 'retry':
+        sfx.retry()
+        announce(`Ancora livello ${e.level}`, missedText(e.accuracy, e.speed, e.goal), true)
         break
       case 'bonus':
         sfx.bonus()

@@ -14,7 +14,7 @@ Scrivi la lettera o la parola che vedi sul bersaglio prima che arrivi.
 
 | | |
 | --- | --- |
-| ![Pinguino: due pesci saltano dal mare con le parole "fata" e "muso"](docs/pinguino.jpg) | ![Razzo: un meteorite esplode davanti al razzo, altri due portano le parole "pinguino" e "dinosauro"](docs/razzo.jpg) |
+| ![Pinguino: due pesci saltano dal mare con le parole "palla" e "nido"; in basso a sinistra il livello e quanto manca al prossimo](docs/pinguino.jpg) | ![Razzo: il razzo colpisce il meteorite con la parola "zanzara", un altro porta la parola "quaderno"](docs/razzo.jpg) |
 | **Pinguino**: i pesci saltano fuori dal mare e Pino il pinguino li prende al volo. Ogni pesce mancato stacca un pezzo di ghiaccio. | **Razzo**: ogni lettera giusta spara un colpo e a parola finita il meteorite esplode. Ogni meteorite mancato spegne uno scudo. |
 | ![Tastiera: il pinguino salta da un pezzo di ghiaccio all'altro verso un gufo che chiede aiuto](docs/tastiera.jpg) | ![Velocità: il pinguino corre su una lastra di ghiaccio sotto il testo da scrivere](docs/velocita.jpg) |
 | **Tastiera**: un percorso per imparare dove stanno i tasti, senza tempo e senza vite. A ogni lettera giusta il pinguino salta sul pezzo di ghiaccio dopo, fino all'amico da salvare in fondo. | **Velocità**: un test con parole ferme e un tempo di 1, 2 o 5 minuti. |
@@ -31,22 +31,24 @@ Ogni tappa dà da una a tre stelline (80%, 90% e 95% di precisione) e in fondo c
 
 ### Pinguino e Razzo
 
-Ci sono tre tipi di partita: la scalata, l'esercizio finché ci sono vite e la sfida di un minuto. Si parte con cinque vite. Ogni 8 bersagli si sale di livello: si va più veloci e si recupera una vita, se ne manca qualcuna.
+Ci sono tre tipi di partita: la scalata, l'esercizio finché ci sono vite e la sfida di un minuto. Si parte con cinque vite.
+
+Un livello dura 8 bersagli e si apre con un annuncio che dice che cosa serve per superarlo: una precisione e una velocità minime. In basso a sinistra (in alto sugli schermi stretti) si vede sempre quanti bersagli mancano e come si sta andando. Chi ce la fa passa al livello dopo, più veloce, e recupera una vita, se ne manca qualcuna; altrimenti ripete il livello, senza perdere vite. La velocità conta solo il tempo in cui c'è qualcosa da scrivere. Nella sfida di un minuto non ci sono minimi: basta prendere 8 bersagli.
 
 #### Scalata
 
 Parte piano e diventa sempre più difficile, senza un livello massimo: a ogni livello c'è il 6% di tempo in meno, in volo ci sono sempre più bersagli (da 2 a 5) e ogni tre livelli cambia anche quello che si scrive.
 
-| Dal livello | Si scrive |
-| --- | --- |
-| 1 | riga di casa |
-| 4 | anche la riga alta |
-| 7 | tutti i tasti |
-| 10 | parole corte |
-| 13 | anche parole con l'accento |
-| 16 | parole lunghe |
-| 19 | tutte le parole insieme |
-| 22 | parole giganti, come "straordinariamente" |
+| Dal livello | Si scrive | Precisione minima | Tasti al minuto |
+| --- | --- | --- | --- |
+| 1 | riga di casa | 80% | 15 |
+| 4 | anche la riga alta | 80% | 20 |
+| 7 | tutti i tasti | 80% | 25 |
+| 10 | parole corte | 85% | 40 |
+| 13 | anche parole con l'accento | 85% | 45 |
+| 16 | parole lunghe | 85% | 55 |
+| 19 | tutte le parole insieme | 90% | 65 |
+| 22 | parole giganti, come "straordinariamente" | 90% | 85, e poi sempre di più |
 
 Il gioco ricorda il livello più alto, uno solo per Pinguino e Razzo, e si può ripartire da ogni fase già raggiunta.
 
@@ -56,12 +58,14 @@ Per allenarsi su una cosa precisa si sceglie che cosa scrivere tra sette eserciz
 
 Qui la difficoltà si sceglie, tra quattro. Ogni esercizio ha i propri record per ciascuna:
 
-| | Bersagli insieme | Volo di una lettera, all'inizio |
-| --- | --- | --- |
-| Facilissimo | da 1 a 2 | 13 secondi |
-| Facile | da 2 a 3 | 9,5 secondi |
-| Medio | da 3 a 4 | 7 secondi |
-| Difficile | da 4 a 5 | 5 secondi |
+| | Bersagli insieme | Volo di una lettera, all'inizio | Precisione minima |
+| --- | --- | --- | --- |
+| Facilissimo | da 1 a 2 | 13 secondi | 80% |
+| Facile | da 2 a 3 | 9,5 secondi | 80% |
+| Medio | da 3 a 4 | 7 secondi | 85% |
+| Difficile | da 4 a 5 | 5 secondi | 90% |
+
+La velocità minima dipende anche dall'esercizio e sale con i livelli: è circa l'80% del ritmo con cui arrivano i bersagli.
 
 #### Regali
 
@@ -108,7 +112,7 @@ A ogni push su `main`, `.github/workflows/pages.yml` prova le regole, crea la ve
 | --- | --- |
 | Tappe, parole ed esercizi | `src/lessons.ts` |
 | Difficoltà, punti, vite, livelli | `src/game.ts` |
-| Scalata: ritmo e durata delle fasi | `src/climb.ts` |
+| Scalata: ritmo, fasi e minimi per passare | `src/climb.ts` |
 | Regole delle tappe e del test di velocità | `src/drill.ts`, `src/speed.ts` |
 | Record, stelline, tasti da ripassare | `src/save.ts` |
 | Amici da salvare | `src/scene/friends.ts`, `src/scene/castaway.ts` |

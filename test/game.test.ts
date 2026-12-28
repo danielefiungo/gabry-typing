@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DIFFICULTIES, Game, SWEEP_POINTS, LANES, MAX_LIVES, accuracy, exercise, hardestKeys, keysPerMinute,
+  CATCHES_PER_LEVEL, DIFFICULTIES, Game, SWEEP_POINTS, LANES, MAX_LIVES, accuracy, exercise, hardestKeys, keysPerMinute, type Course,
 } from '../src/game.ts'
 import { LEVELS_PER_PHASE, climb, firstLevel, phaseAt } from '../src/climb.ts'
 import { AHEAD, DRILL_LENGTH, Drill, starsFor } from '../src/drill.ts'
@@ -309,11 +309,11 @@ test('le parole del test si scrivono tutte, senza maiuscole né doppioni', () =>
   for (const c of new Set(SPEED_WORDS.join(''))) assert.notEqual(fingerFor(c), 'pollice', c)
 })
 
-/** Gioca la scalata scrivendo a ritmo costante e senza errori; dice a che livello finiscono le vite. */
+/** Gioca la scalata per dieci minuti a ritmo costante e senza errori; dice a che livello arriva. */
 function climbAt(keysPerMinute: number, phase = 0) {
   const g = new Game(climb, { level: firstLevel(phase) })
   let ready = 0
-  while (!g.over && g.level < 200) {
+  for (let time = 0; time < 600 && !g.over; time += 0.05) {
     g.update(0.05)
     ready = Math.min(ready + (0.05 * keysPerMinute) / 60, 1)
     if (ready < 1 || !g.nextKey) continue
@@ -342,7 +342,7 @@ test('la scalata non si ferma mai: ogni livello chiede di scrivere più in frett
   for (let level = 1; level < 40; level++) assert.ok(asked(level + 1) / asked(level) < 1.5, `livello ${level + 1}`)
 })
 
-test('chi scrive più in fretta arriva più in alto, ma una fine c’è per tutti', () => {
+test('chi scrive più in fretta arriva più in alto, ma c’è un limite per tutti', () => {
   const reached = [30, 80, 160, 320, 640].map((speed) => climbAt(speed))
   for (let i = 1; i < reached.length; i++) assert.ok(reached[i] > reached[i - 1], reached.join(' '))
   assert.ok(reached[0] >= 4, `troppo dura per chi comincia: ${reached[0]}`)
@@ -363,4 +363,79 @@ test('le fasi della scalata durano tre livelli e si può partire da ognuna', () 
     until(g, 1)
     assert.ok(items.includes(g.flyers[0].text))
   })
+})
+
+/** Gioca un livello intero a `speed` tasti al minuto, con `misses` errori; dà l'evento con cui finisce. */
+function playLevel(g: Game, speed: number, misses = 0) {
+  let ready = 0
+  for (let i = 0; i < 20000 && !g.over; i++) {
+    g.update(0.02)
+    if (!g.nextKey) continue
+    ready += (0.02 * speed) / 60
+    if (ready < 1) continue
+    ready -= 1
+    while (misses > 0) { g.type('#'); misses-- }
+    const end = g.type(g.nextKey).find((e) => e.type === 'level' || e.type === 'retry')
+    if (end) return end
+  }
+  assert.fail('il livello non finisce')
+}
+
+test('si passa di livello solo con la precisione e la velocità richieste', () => {
+  // Bersagli lentissimi, uno per volta: contano solo errori e ritmo di chi scrive.
+  const calm: Course = {
+    items: () => ['mare', 'sole', 'luna'], crowd: () => 1, flight: () => 1000, gap: () => 0.1,
+    goal: () => ({ accuracy: 80, speed: 60 }),
+  }
+  const fresh = () => { const g = new Game(calm); g.nextBonus = 99; g.lives = 3; return g }
+
+  const good = fresh()
+  assert.equal(playLevel(good, 90, 8).type, 'level') // 32 giusti su 40: 80%
+  assert.deepEqual([good.level, good.lives, good.wave.caught], [2, 4, 0])
+
+  const slow = fresh()
+  const late = playLevel(slow, 45)
+  assert.ok(late.type === 'retry' && late.speed < 60 && late.accuracy === 100)
+
+  const sloppy = fresh()
+  const wrong = playLevel(sloppy, 90, 9) // 32 su 41: 78%
+  assert.ok(wrong.type === 'retry' && wrong.accuracy === 78 && wrong.speed >= 60)
+  assert.deepEqual([sloppy.level, sloppy.lives], [1, 3], 'non passare non costa vite')
+  assert.equal(playLevel(sloppy, 90).type, 'level', 'al secondo tentativo si riparte da zero')
+})
+
+test('ogni livello è un’ondata: finisce a cielo vuoto e quello dopo aspetta l’annuncio', () => {
+  const g = new Game(climb, { level: 22 })
+  g.nextBonus = 99
+  assert.deepEqual(g.update(1), [])
+  let spawned = 0
+  let quiet = 0
+  while (g.level === 22) {
+    spawned += g.update(0.02).filter((e) => e.type === 'spawn').length
+    if (g.nextKey) g.type(g.nextKey)
+  }
+  assert.equal(spawned, CATCHES_PER_LEVEL)
+  assert.equal(g.flyers.length, 0)
+  assert.deepEqual(g.type('a'), [], 'i tasti battuti durante l’annuncio non sono errori')
+  while (!g.flyers.length) { g.update(0.02); quiet += 0.02 }
+  assert.ok(quiet > 2 && quiet < 4, `${quiet}`)
+})
+
+test('nella sfida di un minuto i livelli non hanno richieste né pause', () => {
+  const g = new Game(exercise(['a', 's', 'd', 'f', 'g'], 'medio'), { seconds: 60 })
+  g.nextBonus = 99
+  assert.equal(g.goal, null)
+  assert.equal(playLevel(g, 10, 8).type, 'level')
+  assert.equal(g.rest, 0)
+})
+
+test('le richieste salgono con i livelli e restano alla portata di chi tiene il ritmo', () => {
+  const courses = [climb, ...(['facilissimo', 'facile', 'medio', 'difficile'] as const).flatMap((d) => LESSONS.map((l) => exercise(l.items, d)))]
+  for (const c of courses) {
+    for (let level = 1; level < 40; level++) {
+      const [now, next] = [c.goal(level), c.goal(level + 1)]
+      assert.ok(next.speed >= now.speed && next.accuracy >= now.accuracy, `livello ${level}`)
+      assert.ok(now.speed >= 10 && now.speed % 5 === 0 && now.accuracy >= 80 && now.accuracy <= 90)
+    }
+  }
 })

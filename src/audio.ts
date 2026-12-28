@@ -73,6 +73,8 @@ export const sfx = {
   bonus: () => [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, f * 1.01, 0.16, 0.1, 'sine', i * 0.05)),
   key: () => tone(620, 480, 0.04, 0.05, 'triangle'),
   level: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.2, 0.12, 'triangle', i * 0.09)),
+  /** Livello da ripetere: due note che restano in sospeso, senza rimproverare. */
+  retry: () => [523, 440].forEach((f, i) => tone(f, f, 0.24, 0.11, 'triangle', i * 0.16)),
   boom: () => {
     noise(0.4, 0.4, 3000, 150)
     tone(180, 50, 0.25, 0.2, 'sine')

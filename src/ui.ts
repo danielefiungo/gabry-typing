@@ -17,6 +17,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''
 export class Labels {
   /** Tasti in fila uno accanto all'altro: su schermi stretti le etichette si rimpiccioliscono. */
   inRow = false
+  /** Sopra questa altezza ci sono i comandi: le etichette restano sotto. */
+  top = 72
   #root = $('labels')
   #nodes = new Map<number, { node: HTMLElement; typed: number; lift: number }>()
 
@@ -72,13 +74,13 @@ export class Labels {
       const w = node.offsetWidth
       const h = node.offsetHeight
       const x = Math.min(Math.max(spot.x, w / 2 + 12), innerWidth - w / 2 - 12)
-      const home = Math.max(spot.y, 72 + h)
+      const home = Math.max(spot.y, this.top + h)
       let y = home
       for (const p of placed) {
         const apart = Math.abs(p.x - x) >= (p.w + w) / 2 + 8 || y - h - 8 >= p.y || p.y - p.h - 8 >= y
         if (apart) continue
         const above = p.y - p.h - 8
-        y = above - h >= 72 ? above : p.y + h + 8
+        y = above - h >= this.top ? above : p.y + h + 8
       }
       placed.push({ x, y, w, h })
       entry.lift += (y - home - entry.lift) * 0.2
@@ -182,3 +184,13 @@ export function toast(text: string, ms = 2200) {
   clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => t.classList.remove('on'), ms)
 }
+
+/** Annuncio grande al centro. Resta finché il gioco non riparte. */
+export function announce(title: string, lines: string[], again = false) {
+  const b = $('banner')
+  b.classList.toggle('again', again)
+  const box = el('div')
+  box.append(el('b', '', title), ...lines.map((line) => el('p', '', line)))
+  b.replaceChildren(box)
+}
+export const hush = () => $('banner').replaceChildren()

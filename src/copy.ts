@@ -1,4 +1,4 @@
-import type { Bonus, Difficulty } from './game.ts'
+import type { Bonus, Difficulty, Goal } from './game.ts'
 import { fingerFor, type Finger } from './keyboard.ts'
 import type { Step } from './lessons.ts'
 import type { Mode } from './scene/stage.ts'
@@ -20,6 +20,7 @@ export const COPY = {
     overTitle: 'Splash!',
     overText: 'Il ghiaccio è finito e non resta che un bel tuffo. L’acqua è fantastica.',
     caught: 'pesci presi',
+    toGo: (n: number) => (n === 1 ? 'Manca 1 pesce' : `Mancano ${n} pesci`),
   },
   razzo: {
     lost: (n: number) => (n === 1 ? 'Resta un solo scudo!' : `Uno scudo è saltato: ne restano ${n}.`),
@@ -28,6 +29,7 @@ export const COPY = {
     overTitle: 'Si rientra!',
     overText: 'Gli scudi sono finiti e il razzo torna alla base. L’astronauta sta benone.',
     caught: 'meteoriti colpiti',
+    toGo: (n: number) => (n === 1 ? 'Manca 1 meteorite' : `Mancano ${n} meteoriti`),
   },
 }
 
@@ -41,6 +43,16 @@ export const BONUS_SIGNS: Record<Bonus, string> = { vita: '♥', lento: '½', do
 export const DIFFICULTY_NAMES: Record<Difficulty, string> = {
   facilissimo: 'Facilissimo', facile: 'Facile', medio: 'Medio', difficile: 'Difficile',
 }
+
+/** "80%" vuole l'articolo giusto: l'80, l'85, il 90. */
+const percent = (n: number) => `${n >= 80 && n < 90 ? 'l’' : 'il '}${n}%`
+export const goalText = ({ accuracy, speed }: Goal) =>
+  `Per passare: almeno ${percent(accuracy)} di precisione e ${speed} tasti al minuto.`
+/** Che cosa è mancato per passare di livello. */
+export const missedText = (accuracy: number, speed: number, goal: Goal) => [
+  ...(accuracy < goal.accuracy ? [`Precisione ${accuracy}%: serve almeno ${percent(goal.accuracy)}. Vai più piano.`] : []),
+  ...(speed < goal.speed ? [`Velocità ${speed}: servono almeno ${goal.speed} tasti al minuto.`] : []),
+]
 
 const PAIRS: Partial<Record<Finger, string>> = {
   'mignolo-sx': 'i mignoli', 'anulare-sx': 'gli anulari', 'medio-sx': 'i medi', 'indice-sx': 'gli indici',

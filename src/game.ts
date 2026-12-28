@@ -13,13 +13,22 @@ interface Rules {
   /** Quanto si accorciano i tempi a ogni livello, e sotto quale limite non scendono. */
   hurry: number
   floor: number
+  /** Precisione minima per passare di livello. */
+  accuracy: number
 }
 
 export const DIFFICULTIES: Record<Difficulty, Rules> = {
-  facilissimo: { flight: 13, perLetter: 1.1, gap: 4, crowd: [1, 2], hurry: 0.98, floor: 0.8 },
-  facile: { flight: 9.5, perLetter: 0.75, gap: 3, crowd: [2, 3], hurry: 0.96, floor: 0.65 },
-  medio: { flight: 7, perLetter: 0.5, gap: 2.1, crowd: [3, 4], hurry: 0.94, floor: 0.5 },
-  difficile: { flight: 5, perLetter: 0.32, gap: 1.4, crowd: [4, 5], hurry: 0.92, floor: 0.45 },
+  facilissimo: { flight: 13, perLetter: 1.1, gap: 4, crowd: [1, 2], hurry: 0.98, floor: 0.8, accuracy: 80 },
+  facile: { flight: 9.5, perLetter: 0.75, gap: 3, crowd: [2, 3], hurry: 0.96, floor: 0.65, accuracy: 80 },
+  medio: { flight: 7, perLetter: 0.5, gap: 2.1, crowd: [3, 4], hurry: 0.94, floor: 0.5, accuracy: 85 },
+  difficile: { flight: 5, perLetter: 0.32, gap: 1.4, crowd: [4, 5], hurry: 0.92, floor: 0.45, accuracy: 90 },
+}
+
+/** Quello che serve per passare al livello dopo. */
+export interface Goal {
+  accuracy: number
+  /** Tasti giusti al minuto. */
+  speed: number
 }
 
 /** Che cosa arriva e con che ritmo, livello per livello. */
@@ -31,23 +40,44 @@ export interface Course {
   flight(level: number, text: string): number
   /** Secondi da questo bersaglio al successivo. */
   gap(level: number, text: string): number
+  goal(level: number): Goal
+}
+
+/**
+ * Velocità da chiedere quando per ogni bersaglio ci sono `seconds` secondi, a passi di 5 tasti al minuto.
+ * È l'80% del ritmo con cui arrivano: chi li prende quasi tutti ce la fa.
+ */
+export function speedFor(items: string[], seconds: (text: string) => number): number {
+  const keys = items.reduce((sum, text) => sum + text.length, 0)
+  const time = items.reduce((sum, text) => sum + seconds(text), 0)
+  return Math.max(10, Math.round((0.8 * keys * 60) / time / 5) * 5)
 }
 
 /** Un esercizio a difficoltà fissa: il contenuto non cambia, a ogni livello si corre un po' di più. */
 export function exercise(items: string[], difficulty: Difficulty): Course {
-  const { flight, perLetter, gap, crowd: [start, max], hurry, floor } = DIFFICULTIES[difficulty]
+  const { flight, perLetter, gap, crowd: [start, max], hurry, floor, accuracy } = DIFFICULTIES[difficulty]
   const speedUp = (level: number) => Math.max(floor, hurry ** (level - 1))
-  return {
+  const course: Course = {
     items: () => items,
     crowd: (level) => Math.min(start + Math.floor((level - 1) / 2), max),
     flight: (level, text) => (flight + perLetter * (text.length - 1)) * speedUp(level),
     gap: (level) => gap * speedUp(level),
+    goal: (level) => ({
+      accuracy,
+      speed: speedFor(items, (text) =>
+        Math.max(course.gap(level, text), course.flight(level, text) / course.crowd(level))),
+    }),
   }
+  return course
 }
 
 export const MAX_LIVES = 5
 export const LANES = [-1, -0.5, 0, 0.5, 1]
-const CATCHES_PER_LEVEL = 8
+/** Bersagli da prendere in ogni livello. */
+export const CATCHES_PER_LEVEL = 8
+/** Secondi di cielo vuoto prima di un livello, per leggere l'annuncio; di più se il livello va ripetuto. */
+const PAUSE_BEFORE = 2.6
+const PAUSE_RETRY = 4
 
 /** Regali portati da qualche bersaglio: vita in più, tempo lento, punti doppi, via tutti. */
 export type Bonus = 'vita' | 'lento' | 'doppio' | 'onda'
@@ -85,6 +115,8 @@ export type GameEvent =
   | { type: 'catch'; flyer: Flyer; points: number }
   | { type: 'land'; flyer: Flyer; lives: number }
   | { type: 'level'; level: number; lifeRegained: boolean }
+  /** Bersagli presi tutti, ma precisione o velocità non bastano: il livello si ripete. */
+  | { type: 'retry'; level: number; accuracy: number; speed: number; goal: Goal }
   | { type: 'bonus'; bonus: Bonus }
   /** Solo nel test di velocità: un tasto giusto, spazio compreso. */
   | { type: 'stroke'; char: string }
@@ -95,6 +127,7 @@ export type GameEvent =
 export interface Stats {
   hits: number
   misses: number
+  /** Secondi passati a scrivere: a cielo vuoto non contano. */
   seconds: number
   /** Tasto atteso -> numero di errori. */
   trouble: Map<string, number>
@@ -118,6 +151,10 @@ export class Game {
   /** Bersagli da far partire prima del prossimo regalo. */
   nextBonus: number
   stats: Stats = { hits: 0, misses: 0, seconds: 0, trouble: new Map() }
+  /** Com'è andata finora nel livello in corso. */
+  wave = { caught: 0, hits: 0, misses: 0, seconds: 0 }
+  /** Secondi di pausa rimasti prima che il livello cominci. */
+  rest: number
 
   readonly #course: Course
   readonly #random: () => number
@@ -132,11 +169,17 @@ export class Game {
     this.#random = random
     this.#weak = weak
     this.left = seconds ?? null
+    this.rest = this.left === null ? PAUSE_BEFORE : 0
     this.nextBonus = 5 + Math.floor(random() * 4)
   }
 
   get maxFlyers(): number {
     return this.#course.crowd(this.level)
+  }
+
+  /** Che cosa serve per passare di livello. Nella sfida a tempo basta prendere i bersagli. */
+  get goal(): Goal | null {
+    return this.left === null ? this.#course.goal(this.level) : null
   }
 
   /** Il bersaglio da guardare adesso: quello agganciato, oppure il più vicino. */
@@ -153,7 +196,14 @@ export class Game {
   update(dt: number): GameEvent[] {
     if (this.over) return []
     const events: GameEvent[] = []
-    this.stats.seconds += dt
+    if (this.rest > 0) {
+      this.rest = Math.max(0, this.rest - dt)
+      return events
+    }
+    if (this.flyers.length) {
+      this.stats.seconds += dt
+      this.wave.seconds += dt
+    }
     if (this.left !== null) {
       this.left = Math.max(0, this.left - dt)
       if (this.left === 0) {
@@ -182,7 +232,9 @@ export class Game {
 
     this.#untilSpawn -= flow
     if (this.flyers.length === 0) this.#untilSpawn = Math.min(this.#untilSpawn, 0.5)
-    if (this.#untilSpawn <= 0 && this.flyers.length < this.maxFlyers) {
+    // Senza orologio ne partono solo quanti ne servono: così ogni livello finisce a cielo vuoto.
+    const room = this.left === null ? Math.min(this.maxFlyers, CATCHES_PER_LEVEL - this.wave.caught) : this.maxFlyers
+    if (this.#untilSpawn <= 0 && this.flyers.length < room) {
       const flyer = this.#spawn()
       if (flyer) {
         events.push({ type: 'spawn', flyer })
@@ -200,6 +252,7 @@ export class Game {
     if (!flyer || flyer.text[flyer.typed] !== char) {
       const expected = this.nextKey
       this.stats.misses++
+      this.wave.misses++
       this.combo = 0
       if (expected) this.stats.trouble.set(expected, (this.stats.trouble.get(expected) ?? 0) + 1)
       return [{ type: 'miss', expected, flyer: this.target }]
@@ -208,6 +261,7 @@ export class Game {
     this.target = flyer
     flyer.typed++
     this.stats.hits++
+    this.wave.hits++
     const events: GameEvent[] = [{ type: 'hit', flyer, char }]
     if (flyer.typed === flyer.text.length) events.push(...this.#catch(flyer))
     return events
@@ -230,14 +284,24 @@ export class Game {
     this.score += points
     const events: GameEvent[] = [{ type: 'catch', flyer, points }]
 
-    if (this.caught % CATCHES_PER_LEVEL === 0) {
-      this.level++
-      const lifeRegained = this.lives < MAX_LIVES
-      if (lifeRegained) this.lives++
-      events.push({ type: 'level', level: this.level, lifeRegained })
-    }
+    if (++this.wave.caught === CATCHES_PER_LEVEL) events.push(this.#endLevel())
     if (flyer.bonus) events.push(...this.#unwrap(flyer.bonus))
     return events
+  }
+
+  #endLevel(): GameEvent {
+    const { goal, wave } = this
+    this.wave = { caught: 0, hits: 0, misses: 0, seconds: 0 }
+    const result = { accuracy: accuracy(wave), speed: keysPerMinute(wave) }
+    if (goal && (result.accuracy < goal.accuracy || result.speed < goal.speed)) {
+      this.rest = PAUSE_RETRY
+      return { type: 'retry', level: this.level, ...result, goal }
+    }
+    this.level++
+    const lifeRegained = this.lives < MAX_LIVES
+    if (lifeRegained) this.lives++
+    if (goal) this.rest = PAUSE_BEFORE
+    return { type: 'level', level: this.level, lifeRegained }
   }
 
   #unwrap(bonus: Bonus): GameEvent[] {
@@ -299,14 +363,16 @@ export class Game {
   }
 }
 
-export function accuracy(s: Stats): number {
+type Pace = Pick<Stats, 'hits' | 'misses' | 'seconds'>
+
+export function accuracy(s: Pace): number {
   const total = s.hits + s.misses
   return total === 0 ? 0 : Math.round((s.hits / total) * 100)
 }
 
 /** Battute giuste al minuto. */
-export function keysPerMinute(s: Stats): number {
-  return s.seconds < 1 ? 0 : Math.round(s.hits / (s.seconds / 60))
+export function keysPerMinute(s: Pace): number {
+  return Math.round(s.hits / (Math.max(s.seconds, 0.1) / 60))
 }
 
 export function hardestKeys(s: Stats, max = 4): string[] {
