@@ -4,6 +4,10 @@ import { clamp, ease, lerp, mesh } from './util.ts'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const HOVER = 1.15
+/** Caduta: secondi a motore spento, secondi per risalire e di quanto scende, senza toccare il pianeta. */
+const DROP_TIME = 1.8
+const CLIMB_TIME = 1.1
+const DROP = 1.9
 
 /** Un razzo panciuto, con un grande oblò da cui si vede l'astronauta. */
 export class Rocket {
@@ -17,6 +21,9 @@ export class Rocket {
   #recoil = 0
   #thrust = 1
   #leaving = -1
+  #falling = -1
+  /** Da chiamare quando il motore si riaccende. */
+  #relit: (() => void) | null = null
   #playing = false
 
   constructor() {
@@ -27,7 +34,8 @@ export class Rocket {
 
   reset(playing: boolean) {
     this.#playing = playing
-    this.#leaving = -1
+    this.#leaving = this.#falling = -1
+    this.#relit = null
     this.#aim = null
     this.#pilot.reset(playing)
     this.root.position.set(0, HOVER, 1.2)
@@ -61,6 +69,13 @@ export class Rocket {
     this.#aim = null
   }
 
+  /** Il motore si spegne e il razzo perde quota; poi si riaccende (`relit`) e torna su. */
+  fall(relit: () => void) {
+    this.#falling = 0
+    this.#relit = relit
+    this.#aim = null
+  }
+
   update(dt: number, time: number) {
     this.#pilot.update(dt, time)
     this.#recoil = ease(this.#recoil, 0, 12, dt)
@@ -76,6 +91,21 @@ export class Rocket {
       tilt.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -a + Math.sin(time * 1.1) * 0.06)
       this.root.quaternion.copy(tilt)
       this.#thrust = k < 1 ? 1.8 : 1
+    } else if (this.#falling >= 0) {
+      this.#falling += dt
+      const down = clamp(this.#falling / DROP_TIME, 0, 1)
+      const up = clamp((this.#falling - DROP_TIME) / CLIMB_TIME, 0, 1)
+      const low = down * down * (1 - up * up * (3 - 2 * up))
+      p.x = ease(p.x, 0, 3, dt)
+      p.y = HOVER - low * DROP + Math.sin(time * 1.9) * 0.12
+      tilt.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.sin(this.#falling * 7) * 0.38 * low)
+      this.root.quaternion.slerp(tilt, 1 - Math.exp(-9 * dt))
+      this.#thrust = ease(this.#thrust, up > 0 ? 1.8 : 0.08, 9, dt)
+      if (up > 0) {
+        this.#relit?.()
+        this.#relit = null
+      }
+      if (up === 1) this.#falling = -1
     } else {
       // Si tiene di lato: così non copre mai il meteorite che sta puntando.
       if (this.#aim && Math.abs(this.#aim.x) > 1) this.#side = Math.sign(this.#aim.x)

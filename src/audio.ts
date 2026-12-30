@@ -37,9 +37,9 @@ function tone(freq: number, to: number, length: number, volume: number, type: Os
   osc.stop(at + length + 0.02)
 }
 
-function noise(length: number, volume: number, from: number, to: number) {
+function noise(length: number, volume: number, from: number, to: number, delay = 0) {
   if (!ctx || muted) return
-  const at = ctx.currentTime
+  const at = ctx.currentTime + delay
   const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate)
   const data = buffer.getChannelData(0)
   for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2
@@ -79,5 +79,7 @@ export const sfx = {
     noise(0.4, 0.4, 3000, 150)
     tone(180, 50, 0.25, 0.2, 'sine')
   },
-  splash: () => noise(0.9, 0.45, 2600, 300),
+  splash: (delay = 0) => noise(0.9, 0.45, 2600, 300, delay),
+  /** Caduta: un fischio che scende. */
+  fall: () => tone(880, 200, 0.85, 0.12, 'sine'),
 }

@@ -20,8 +20,13 @@ export function figure(who: Who): THREE.Group {
 const JUMP_TIME = 0.6
 const CHEER_TIME = 1.0
 const REACH = 1.7
+/** Dopo una caduta: quanto resta a mollo e quanto dura il salto per tornare sul ghiaccio. */
+const SOAK_TIME = 1.1
+const RETURN_TIME = 0.75
+const HOME = new THREE.Vector3(0, 0, 0.1)
+const WATER = new THREE.Vector3(3.4, -1.35, 3.4)
 
-type Mood = 'menu' | 'play' | 'dive' | 'swim'
+type Mood = 'menu' | 'play' | 'dive' | 'swim' | 'return'
 
 /** Chi gioca: il pinguino o uno degli amici salvati, con gli stessi movimenti. */
 export class Hero {
@@ -41,6 +46,8 @@ export class Hero {
   #sad = 0
   #gulp = 0
   #dive = 0
+  /** Se c'è, dopo il tuffo torna sul ghiaccio; si chiama quando riemerge. */
+  #back: (() => void) | null = null
   #blink = 2
   #waddle = 0
   #look = new THREE.Vector2()
@@ -74,7 +81,7 @@ export class Hero {
     this.#mood = mood
     this.#goalX = 0
     this.#jump = this.#cheer = this.#sad = this.#gulp = this.#dive = 0
-    this.root.position.set(0, 0, 0.1)
+    this.root.position.copy(HOME)
     this.root.rotation.set(0, 0, 0)
     this.root.visible = true
   }
@@ -107,9 +114,11 @@ export class Hero {
     this.#sad = 0.9
   }
 
-  dive() {
+  /** Si tuffa. Con `back` poi risale: viene chiamato quando riemerge, per preparare il ghiaccio. */
+  dive(back: (() => void) | null = null) {
     this.#mood = 'dive'
     this.#dive = 0
+    this.#back = back
   }
 
   update(dt: number, time: number) {
@@ -119,7 +128,8 @@ export class Hero {
     this.#gulp = Math.max(0, this.#gulp - dt)
 
     if (this.#mood === 'dive') return this.#updateDive(dt, time)
-    if (this.#mood === 'swim') return this.#updateSwim(time)
+    if (this.#mood === 'swim') return this.#updateSwim(dt, time)
+    if (this.#mood === 'return') return this.#updateReturn(dt, time)
 
     const p = this.root.position
     const gap = this.#goalX - p.x
@@ -225,19 +235,42 @@ export class Hero {
     if (this.#dive >= 1.7) {
       this.#mood = 'swim'
       this.#dive = 0
-      this.onSplash(new THREE.Vector3(3.4, 0, 3.4))
+      this.onSplash(WATER.clone().setY(0))
+      this.#back?.()
     } else if (this.#dive >= 1) this.root.visible = false
   }
 
   /** Dopo il tuffo riemerge e galleggia: qui in acqua stanno tutti benissimo. */
-  #updateSwim(time: number) {
+  #updateSwim(dt: number, time: number) {
     this.root.visible = true
-    this.root.position.set(3.4, -1.35 + Math.sin(time * 2.2) * 0.1, 3.4)
+    this.root.position.copy(WATER)
+    this.root.position.y += Math.sin(time * 2.2) * 0.1
     this.root.rotation.set(-0.12, -0.35, Math.sin(time * 1.7) * 0.07)
     this.#rig.body.scale.setScalar(1)
     this.#rig.head.rotation.set(-0.05, Math.sin(time * 0.9) * 0.3, 0)
     this.#rig.open((this.#jaw = 0))
     for (const e of this.#rig.eyes) e.scale.y = time % 3.4 < 0.13 ? 0.1 : 1
     for (const [i, f] of this.#rig.arms.entries()) f.rotation.z = (i ? 1 : -1) * this.#angle(1.5 + Math.sin(time * 5) * 0.3)
+    if (!this.#back) return
+    this.#dive += dt
+    if (this.#dive < SOAK_TIME) return
+    this.#mood = 'return'
+    this.#dive = 0
+    this.onSplash(WATER.clone().setY(0))
+  }
+
+  /** Un salto dall'acqua al centro del ghiaccio, e si ricomincia. */
+  #updateReturn(dt: number, time: number) {
+    this.#dive += dt / RETURN_TIME
+    const k = Math.min(this.#dive, 1)
+    this.root.position.lerpVectors(WATER, HOME, k)
+    this.root.position.y += Math.sin(k * Math.PI) * 2.4
+    this.root.rotation.set(-0.12 * (1 - k), -0.35 * (1 - k), Math.sin(k * Math.PI) * 0.3)
+    for (const [i, f] of this.#rig.arms.entries()) f.rotation.z = (i ? 1 : -1) * this.#angle(1.9 + Math.sin(time * 26) * 0.35)
+    if (k < 1) return
+    this.#mood = 'play'
+    this.#back = null
+    this.#goalX = this.#yaw = 0
+    this.#gulp = 0.35 // si schiaccia un po' quando atterra
   }
 }

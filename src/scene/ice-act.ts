@@ -95,13 +95,25 @@ export class IceAct implements Act {
     if (at) this.#world.splash(at.clone().multiplyScalar(1.2), 4)
   }
 
+  fall(lives: number) {
+    this.#scatter()
+    this.#hero.dive(() => {
+      for (let i = 0; i < lives; i++) this.regrow()
+    })
+  }
+
   finale() {
+    this.#scatter()
+    this.#hero.dive()
+  }
+
+  /** I pesci ancora in volo tornano in mare. */
+  #scatter() {
     for (const s of this.#swimmers.values()) {
       this.#world.splash(s.pos, 3)
       this.scene.remove(s.model.root)
     }
     this.#swimmers.clear()
-    this.#hero.dive()
   }
 
   update(dt: number, time: number, urgent: Flyer | null) {

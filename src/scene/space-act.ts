@@ -114,13 +114,25 @@ export class SpaceAct implements Act {
     plate.glow = 1
   }
 
+  fall(lives: number) {
+    this.#scatter()
+    this.#rocket.fall(() => {
+      for (let i = 0; i < lives; i++) this.regrow()
+    })
+  }
+
   finale() {
+    this.#scatter()
+    this.#rocket.leave()
+  }
+
+  /** I meteoriti ancora in volo si sbriciolano. */
+  #scatter() {
     for (const r of this.#rocks.values()) {
       this.#sparks.burst(r.pos, colorFor(r.flyer.text[0]), 8, 4, 0.12, 0)
       this.#discard(r)
     }
     this.#rocks.clear()
-    this.#rocket.leave()
   }
 
   update(dt: number, time: number, urgent: Flyer | null) {

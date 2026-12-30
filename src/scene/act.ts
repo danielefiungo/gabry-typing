@@ -17,6 +17,8 @@ export interface Act {
   catch(flyer: Flyer): void
   land(flyer: Flyer): void
   regrow(): void
+  /** Solo nella scalata: finite le vite si cade, poi si torna in gioco con `lives` vite. */
+  fall?(lives: number): void
   /** `won`: nel percorso, se la tappa è superata. */
   finale(won?: boolean): void
   pointer(x: number, y: number): void

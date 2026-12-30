@@ -73,7 +73,7 @@ test('ogni otto pesci si sale di livello e ricresce un pezzo di ghiaccio', () =>
     g.update(0.05)
     if (g.nextKey) levels.push(...g.type(g.nextKey).filter((e) => e.type === 'level'))
   }
-  assert.deepEqual(levels, [{ type: 'level', level: 2, lifeRegained: true }])
+  assert.deepEqual(levels, [{ type: 'level', level: 2, lifeRegained: true, recovered: false }])
   assert.equal(g.lives, 4)
 })
 
@@ -320,7 +320,7 @@ function climbAt(keysPerMinute: number, phase = 0) {
     g.type(g.nextKey)
     ready = 0
   }
-  return g.level
+  return g.top
 }
 
 test('la scalata non si ferma mai: ogni livello chiede di scrivere più in fretta di quello prima', () => {
@@ -438,4 +438,51 @@ test('le richieste salgono con i livelli e restano alla portata di chi tiene il 
       assert.ok(now.speed >= 10 && now.speed % 5 === 0 && now.accuracy >= 80 && now.accuracy <= 90)
     }
   }
+})
+
+/** Lascia passare i bersagli finché le vite finiscono; dà l'evento con cui va a finire. */
+function giveUp(g: Game) {
+  for (let i = 0; i < 20000; i++) {
+    const end = g.update(0.05).find((e) => e.type === 'fall' || e.type === 'over')
+    if (end) return end
+  }
+  assert.fail('le vite non finiscono')
+}
+
+test('nella scalata, finite le vite, si cade di due livelli e si riparte con tre vite', () => {
+  const g = new Game(climb, { level: 10 })
+  until(g, 2)
+  g.type(g.nextKey!)
+  assert.deepEqual(giveUp(g), { type: 'fall', from: 10, level: 8, lives: 3 })
+  assert.deepEqual([g.over, g.level, g.top, g.comeback, g.lives], [false, 8, 10, 10, 3])
+  assert.deepEqual([g.flyers.length, g.target, g.wave.caught, g.wave.hits], [0, null, 0, 0], 'il livello comincia da capo')
+  assert.deepEqual(g.type('a'), [], 'i tasti battuti durante la caduta non sono errori')
+  until(g, 1)
+  assert.ok(climb.items(8).includes(g.flyers[0].text))
+})
+
+test('la rimonta riesce solo superando il livello della caduta, e allora si può cadere di nuovo', () => {
+  const g = new Game(climb, { level: 4 })
+  g.nextBonus = 999
+  giveUp(g)
+  const passed = [2, 3, 4].map(() => playLevel(g, 60))
+  assert.deepEqual(passed.map((e) => e.type === 'level' && [e.level, e.recovered]), [[3, false], [4, false], [5, true]])
+  assert.deepEqual([g.comeback, g.top], [null, 5])
+  assert.deepEqual(giveUp(g), { type: 'fall', from: 5, level: 3, lives: 3 })
+})
+
+test('chi finisce le vite durante la rimonta chiude la partita, anche se era già tornato su', () => {
+  const g = new Game(climb, { level: 4 })
+  g.nextBonus = 999
+  giveUp(g)
+  playLevel(g, 60)
+  playLevel(g, 60)
+  assert.deepEqual([g.level, g.comeback], [4, 4])
+  assert.equal(giveUp(g).type, 'over')
+  assert.deepEqual([g.over, g.top], [true, 4])
+})
+
+test('non si scende sotto il primo livello, e da lì non si cade', () => {
+  assert.deepEqual(giveUp(new Game(climb, { level: 2 })), { type: 'fall', from: 2, level: 1, lives: 3 })
+  assert.equal(giveUp(new Game(climb)).type, 'over')
 })

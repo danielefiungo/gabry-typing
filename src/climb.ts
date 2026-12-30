@@ -23,4 +23,6 @@ export const climb: Course = {
     accuracy: level < 10 ? 80 : level < 19 ? 85 : 90,
     speed: speedFor(climb.items(level), (text) => pace(level, text)),
   }),
+  // Un livello solo darebbe appena il 6% di tempo in più, e spesso le stesse richieste: non si sentirebbe.
+  fall: { levels: 2, lives: 3 },
 }

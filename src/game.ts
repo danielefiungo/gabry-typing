@@ -41,6 +41,8 @@ export interface Course {
   /** Secondi da questo bersaglio al successivo. */
   gap(level: number, text: string): number
   goal(level: number): Goal
+  /** Finite le vite si scende di `levels` livelli e si riparte con `lives` vite. Se manca, la partita finisce. */
+  fall?: { levels: number; lives: number }
 }
 
 /**
@@ -78,6 +80,8 @@ export const CATCHES_PER_LEVEL = 8
 /** Secondi di cielo vuoto prima di un livello, per leggere l'annuncio; di più se il livello va ripetuto. */
 const PAUSE_BEFORE = 2.6
 const PAUSE_RETRY = 4
+/** Dopo una caduta c'è anche da vedere il tuffo, o il razzo che perde quota. */
+const PAUSE_FALL = 5
 
 /** Regali portati da qualche bersaglio: vita in più, tempo lento, punti doppi, via tutti. */
 export type Bonus = 'vita' | 'lento' | 'doppio' | 'onda'
@@ -114,9 +118,12 @@ export type GameEvent =
   | { type: 'miss'; expected: string | null; flyer: Flyer | null }
   | { type: 'catch'; flyer: Flyer; points: number }
   | { type: 'land'; flyer: Flyer; lives: number }
-  | { type: 'level'; level: number; lifeRegained: boolean }
+  /** `recovered`: superato il livello da cui si era caduti. */
+  | { type: 'level'; level: number; lifeRegained: boolean; recovered: boolean }
   /** Bersagli presi tutti, ma precisione o velocità non bastano: il livello si ripete. */
   | { type: 'retry'; level: number; accuracy: number; speed: number; goal: Goal }
+  /** Vite finite, ma si riparte più in basso: comincia la rimonta. */
+  | { type: 'fall'; from: number; level: number; lives: number }
   | { type: 'bonus'; bonus: Bonus }
   /** Solo nel test di velocità: un tasto giusto, spazio compreso. */
   | { type: 'stroke'; char: string }
@@ -141,6 +148,10 @@ export class Game {
   bestCombo = 0
   caught = 0
   level: number
+  /** Livello più alto raggiunto: con le cadute può essere sopra a quello in corso. */
+  top: number
+  /** Rimonta: il livello da superare per cancellare la caduta. Finché c'è, finire le vite chiude la partita. */
+  comeback: number | null = null
   lives = MAX_LIVES
   over = false
   /** Secondi rimasti, nella sfida a tempo. */
@@ -165,7 +176,7 @@ export class Game {
 
   constructor(course: Course, { seconds, weak = [], level = 1, random = Math.random }: GameOptions = {}) {
     this.#course = course
-    this.level = level
+    this.level = this.top = level
     this.#random = random
     this.#weak = weak
     this.left = seconds ?? null
@@ -224,8 +235,7 @@ export class Game {
       if (this.left === null) this.lives--
       events.push({ type: 'land', flyer: f, lives: this.lives })
       if (this.lives <= 0) {
-        this.over = true
-        events.push({ type: 'over' })
+        events.push(this.#fall() ?? { type: 'over' })
         return events
       }
     }
@@ -298,10 +308,32 @@ export class Game {
       return { type: 'retry', level: this.level, ...result, goal }
     }
     this.level++
+    this.top = Math.max(this.top, this.level)
+    // Tornare al livello della caduta non basta, va superato: altrimenti si potrebbe cadere e risalire all'infinito.
+    const recovered = this.comeback !== null && this.level > this.comeback
+    if (recovered) this.comeback = null
     const lifeRegained = this.lives < MAX_LIVES
     if (lifeRegained) this.lives++
     if (goal) this.rest = PAUSE_BEFORE
-    return { type: 'level', level: this.level, lifeRegained }
+    return { type: 'level', level: this.level, lifeRegained, recovered }
+  }
+
+  /** Vite finite: si cade più in basso, oppure la partita termina e non dà niente. */
+  #fall(): GameEvent | null {
+    const { fall } = this.#course
+    const from = this.level
+    if (!fall || this.comeback !== null || from === 1) {
+      this.over = true
+      return null
+    }
+    this.comeback = from
+    this.level = Math.max(1, from - fall.levels)
+    this.lives = fall.lives
+    this.flyers = []
+    this.target = null
+    this.wave = { caught: 0, hits: 0, misses: 0, seconds: 0 }
+    this.rest = PAUSE_FALL
+    return { type: 'fall', from, level: this.level, lives: this.lives }
   }
 
   #unwrap(bonus: Bonus): GameEvent[] {

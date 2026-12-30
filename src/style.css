@@ -239,6 +239,7 @@ kbd { width: 1.35rem; border: 1px solid var(--ice-line); border-bottom-width: 3p
 #goal-pips { display: flex; gap: 0.25rem; margin: 0.5rem 0 0.3rem; }
 #goal-pips i { flex: 1; height: 0.75rem; border-radius: 0.25rem; background: rgb(255 255 255 / 0.22); }
 #goal-pips .on { background: #ffd23f; }
+#goal-comeback { margin-top: 0.3rem; color: #ffd23f; font-weight: 700; }
 #goal-needs { margin-top: 0.55rem; padding-top: 0.5rem; border-top: 1px solid rgb(255 255 255 / 0.25); }
 #goal-needs p { white-space: nowrap; display: grid; grid-template-columns: 1fr auto 5rem; align-items: baseline; gap: 0.4rem; }
 #goal-needs b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
@@ -458,6 +459,7 @@ dt { font-size: 0.95rem; color: var(--ink-soft); }
   #goal-level { font-size: 1.25rem; }
   #goal-pips { margin: 0; }
   #goal-left { display: none; }
+  #goal-comeback { grid-column: 1 / -1; margin: 0; }
   #goal-needs { grid-column: 1 / -1; display: flex; gap: 1.2rem; margin: 0; padding: 0; border: 0; }
   #goal-needs p { grid-template-columns: auto auto auto; }
   #banner { top: 26%; }

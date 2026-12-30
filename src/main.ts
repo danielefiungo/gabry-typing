@@ -4,7 +4,7 @@ import '@fontsource/nunito/latin-700.css'
 import './style.css'
 import { setAsleep, setMuted, sfx, wake } from './audio.ts'
 import {
-  BONUS_TEXT, COPY, DIFFICULTY_NAMES, MODE_INFO, clock, describe, goalText, missedText, nameOf, stars, today,
+  BONUS_TEXT, COPY, DIFFICULTY_NAMES, MODE_INFO, clock, comebackText, describe, goalText, missedText, nameOf, stars, today,
 } from './copy.ts'
 import { climb, firstLevel, phaseAt } from './climb.ts'
 import { DRILL_ACCURACY, DRILL_LENGTH, Drill, starsFor } from './drill.ts'
@@ -250,14 +250,15 @@ function gameOutcome(g: Game, lost: boolean): Outcome {
 
 function climbOutcome(g: Game, out: Outcome): Outcome {
   const before = saved.climb
-  saved.climb = Math.max(before, g.level)
+  // Conta il livello più alto della partita, anche se poi si è caduti più in basso.
+  saved.climb = Math.max(before, g.top)
   const opened = phaseAt(saved.climb)
   const text = [
-    `Hai raggiunto il livello ${g.level}` + (before && g.level > before ? ': è il tuo nuovo record!' : '.'),
-    before > g.level && `Il tuo record è il livello ${before}.`,
+    `Hai raggiunto il livello ${g.top}` + (before && g.top > before ? ': è il tuo nuovo record!' : '.'),
+    before > g.top && `Il tuo record è il livello ${before}.`,
     opened > phaseAt(before || 1) && `Ora puoi partire anche da “${PHASES[opened].title}”.`,
   ].filter(Boolean).join(' ')
-  return { ...out, text, rows: [['punti', g.score], ['livello', g.level], ...timing(g.stats)] }
+  return { ...out, text, rows: [['punti', g.score], ['livello', g.top], ...timing(g.stats)] }
 }
 
 function speedOutcome(t: SpeedTest): Outcome {
@@ -522,11 +523,22 @@ function renderHud() {
   renderClocks()
 }
 
+/** Scalata: i tasti che servono a questo livello. */
+function showPhaseKeys(level: number) {
+  keyboard.show(new Set(PHASES[phaseAt(level)].items.join('')))
+  layout() // la riga dei numeri compare solo quando serve
+}
+
 function renderLevel(g: Game) {
   const { caught } = g.wave
   put('goal-level', `Livello ${g.level}`)
   put('goal-name', levelName(g))
   put('goal-left', `${copy().toGo(CATCHES_PER_LEVEL - caught)} al livello ${g.level + 1}`)
+  put('goal-comeback', g.comeback === null ? '' : comebackText(g.comeback))
+  if ($('goal-comeback').hidden !== (g.comeback === null)) {
+    $('goal-comeback').hidden = g.comeback === null
+    layout() // su schermi stretti il riquadro sta sopra i bersagli e cambia altezza
+  }
   if ($('goal-pips').dataset.caught !== String(caught)) {
     $('goal-pips').dataset.caught = String(caught)
     $('goal-pips').replaceChildren(...Array.from({ length: CATCHES_PER_LEVEL }, (_, i) => el('i', i < caught ? 'on' : '')))
@@ -617,17 +629,28 @@ function react(events: GameEvent[]) {
         if (game instanceof Game && game.goal) {
           let news = 'Ora si va più veloci.'
           if (climbing() && phaseAt(e.level) !== phaseAt(e.level - 1)) {
-            const phase = PHASES[phaseAt(e.level)]
-            news = phase.news
-            keyboard.show(new Set(phase.items.join('')))
-            layout() // la riga dei numeri compare solo quando serve
+            news = PHASES[phaseAt(e.level)].news
+            showPhaseKeys(e.level)
           }
+          if (e.recovered) news = `Rimonta riuscita! ${news}`
           announce(`Livello ${e.level}`, [e.lifeRegained ? `${news} ${copy().level}` : news, goalText(game.goal)])
         } else toast(`Livello ${e.level}! Ora si va più veloci.`)
         break
       case 'retry':
         sfx.retry()
         announce(`Ancora livello ${e.level}`, missedText(e.accuracy, e.speed, e.goal), true)
+        break
+      case 'fall':
+        $('toast').classList.remove('on') // "ne resta uno solo" non vale più
+        stage.act.fall?.(e.lives)
+        sfx.fall()
+        if (saved.mode === 'pinguino') sfx.splash(0.85) // quando tocca l'acqua
+        showPhaseKeys(e.level)
+        if (game instanceof Game && game.goal) {
+          announce(`Giù al livello ${e.level}`, [
+            copy().fall(e.lives), `${comebackText(e.from)} prima di finire di nuovo le vite.`, goalText(game.goal),
+          ], true)
+        }
         break
       case 'bonus':
         sfx.bonus()

@@ -50,7 +50,9 @@ Parte piano e diventa sempre più difficile, senza un livello massimo: a ogni li
 | 19 | tutte le parole insieme | 90% | 65 |
 | 22 | parole giganti, come "straordinariamente" | 90% | 85, e poi sempre di più |
 
-Il gioco ricorda il livello più alto, uno solo per Pinguino e Razzo, e si può ripartire da ogni fase già raggiunta.
+Quando finiscono le vite la partita non termina subito: si cade di due livelli, si riparte con tre vite e comincia la **rimonta**. Chi supera il livello da cui è caduto cancella la caduta, e se finisce di nuovo le vite avrà un'altra rimonta; chi le finisce prima chiude la partita. Dal livello 1 non si può cadere: lì finire le vite chiude la partita.
+
+Il gioco ricorda il livello più alto, uno solo per Pinguino e Razzo, anche se poi si cade, e si può ripartire da ogni fase già raggiunta.
 
 #### Esercizi e sfida di un minuto
 
@@ -112,7 +114,7 @@ A ogni push su `main`, `.github/workflows/pages.yml` prova le regole, crea la ve
 | --- | --- |
 | Tappe, parole ed esercizi | `src/lessons.ts` |
 | Difficoltà, punti, vite, livelli | `src/game.ts` |
-| Scalata: ritmo, fasi e minimi per passare | `src/climb.ts` |
+| Scalata: ritmo, fasi, minimi per passare e cadute | `src/climb.ts` |
 | Regole delle tappe e del test di velocità | `src/drill.ts`, `src/speed.ts` |
 | Record, stelline, tasti da ripassare | `src/save.ts` |
 | Amici da salvare | `src/scene/friends.ts`, `src/scene/castaway.ts` |
